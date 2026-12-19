@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="Ilustrasi kemasan makanan kotak 750 ml">
+  <rect width="400" height="300" fill="#EEF8F1"/>
+  <circle cx="70" cy="64" r="36" fill="#DCFCE7"/>
+  <circle cx="334" cy="234" r="28" fill="#DCFCE7" opacity="0.85"/>
+  <ellipse cx="200" cy="250" rx="112" ry="13" fill="#14532D" opacity="0.1"/>
+  <path d="M126 132H274L264 238Q263 246 255 246H145Q137 246 136 238Z" fill="#FFFFFF"/>
+  <path d="M252 146L244 230" fill="none" stroke="#DCFCE7" stroke-width="12" stroke-linecap="round" opacity="0.85"/>
+  <path d="M126 132H274L264 238Q263 246 255 246H145Q137 246 136 238Z" fill="none" stroke="#14532D" stroke-width="5" stroke-linejoin="round"/>
+  <circle cx="200" cy="190" r="30" fill="#DCFCE7"/>
+  <g transform="translate(186.2 176.2) scale(1.2)" fill="none" stroke="#166534" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>
+    <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
+  </g>
+  <rect x="108" y="102" width="184" height="36" rx="16" fill="#166534" stroke="#14532D" stroke-width="5"/>
+  <path d="M126 113H226" fill="none" stroke="#34D399" stroke-width="4" stroke-linecap="round" opacity="0.75"/>
+  <path d="M292 112H302Q310 112 310 120V122Q310 130 302 130H292Z" fill="#166534" stroke="#14532D" stroke-width="5" stroke-linejoin="round"/>
+</svg>

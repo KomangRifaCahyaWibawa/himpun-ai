@@ -1,0 +1,738 @@
+import {
+  ArrowLeft,
+  ArrowRight,
+  BadgeCheck,
+  Check,
+  CheckCircle2,
+  CircleAlert,
+  Clock3,
+  FileText,
+  Lock,
+  SearchX,
+  ShieldCheck,
+  TriangleAlert,
+} from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Link, useParams } from 'react-router'
+import { EmptyState } from '../../components/shared/EmptyState'
+import { StatusBadge } from '../../components/shared/StatusBadge'
+import { Button } from '../../components/ui/Button'
+import { buttonClassName } from '../../components/ui/buttonStyles'
+import { Modal } from '../../components/ui/Modal'
+import { useApp } from '../../store/AppContext'
+import { formatDateTime, formatRupiah } from '../../utils/format'
+
+export default function GroupOrderDetailPage() {
+  const { orderId } = useParams()
+  const {
+    groupOrders,
+    products,
+    suppliers,
+    businesses,
+    currentBusiness,
+    finalizeOrder,
+  } = useApp()
+  const [finalizeOpen, setFinalizeOpen] = useState(false)
+  const [finalizeError, setFinalizeError] = useState<string | null>(null)
+  const [justFinalized, setJustFinalized] = useState(false)
+
+  const order = groupOrders.find((item) => item.id === orderId)
+
+  if (!order) {
+    return (
+      <div className="space-y-5">
+        <Link
+          to="/app/group-orders"
+          className="-ml-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-muted transition-colors hover:bg-surface hover:text-brand-dark"
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          Kembali ke Group Buying
+        </Link>
+        <EmptyState
+          icon={SearchX}
+          title="Group order tidak ditemukan"
+          description="Group order yang Anda cari tidak tersedia. Mungkin tautannya sudah berubah atau data demo telah direset."
+          action={
+            <Link
+              to="/app/group-orders"
+              className={buttonClassName('primary')}
+            >
+              Lihat Daftar Group Order
+            </Link>
+          }
+        />
+      </div>
+    )
+  }
+
+  const isParticipant =
+    currentBusiness !== null &&
+    (order.items.some((item) => item.businessId === currentBusiness.id) ||
+      order.approvals.some(
+        (approval) => approval.businessId === currentBusiness.id,
+      ))
+
+  if (!currentBusiness || !isParticipant) {
+    return (
+      <div className="space-y-5">
+        <Link
+          to="/app/group-orders"
+          className="-ml-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-muted transition-colors hover:bg-surface hover:text-brand-dark"
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          Kembali ke Group Buying
+        </Link>
+        <EmptyState
+          icon={Lock}
+          title="Workspace ini milik UMKM lain"
+          description="Group order hanya dapat dibuka oleh UMKM yang menjadi peserta dalam draft tersebut."
+          action={
+            <Link
+              to="/app/group-orders"
+              className={buttonClassName('primary')}
+            >
+              Kembali ke Group Buying
+            </Link>
+          }
+        />
+      </div>
+    )
+  }
+
+  const product = products.find((item) => item.id === order.productId)
+  const supplier = suppliers.find((item) => item.id === order.supplierId)
+  const unit = product?.unit ?? 'unit'
+  const businessName = (businessId: string) =>
+    businesses.find((business) => business.id === businessId)?.name ?? 'UMKM'
+  const ownerName = (businessId: string) =>
+    businesses.find((business) => business.id === businessId)?.ownerName
+
+  const ownItem = order.items.find(
+    (item) => item.businessId === currentBusiness.id,
+  )
+  const ownApproval = order.approvals.find(
+    (approval) => approval.businessId === currentBusiness.id,
+  )
+  const ownShare = ownItem?.subtotal ?? 0
+  const approvedCount = order.approvals.filter(
+    (approval) => approval.status === 'approved',
+  ).length
+  const pendingOthers = order.approvals.filter(
+    (approval) =>
+      approval.status === 'pending' &&
+      approval.businessId !== currentBusiness.id,
+  )
+  const rejectedApprovals = order.approvals.filter(
+    (approval) => approval.status === 'rejected',
+  )
+
+  function closeFinalizeModal() {
+    setFinalizeOpen(false)
+    setFinalizeError(null)
+  }
+
+  function handleFinalize() {
+    const result = finalizeOrder(order!.id)
+    if (!result.ok) {
+      setFinalizeError(result.error)
+      return
+    }
+    setFinalizeError(null)
+    setFinalizeOpen(false)
+    setJustFinalized(true)
+  }
+
+  const shareBox = (
+    <div className="rounded-lg border border-line bg-canvas p-3.5">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-sm font-medium text-muted">Bagian Anda</span>
+        <span className="text-base font-extrabold text-ink">
+          {formatRupiah(ownShare)}
+        </span>
+      </div>
+      <p className="mt-1 text-xs text-muted">
+        {ownItem
+          ? `${ownItem.quantity} ${unit} × ${formatRupiah(ownItem.unitPrice)}`
+          : 'Tidak ada item milik UMKM Anda pada draft ini.'}
+      </p>
+    </div>
+  )
+
+  let actionCard: ReactNode
+
+  if (order.status === 'pending_approval' && ownApproval?.status === 'pending') {
+    actionCard = (
+      <section
+        aria-labelledby="next-step-heading"
+        className="rounded-xl border border-line bg-surface p-5"
+      >
+        <span className="flex size-10 items-center justify-center rounded-lg bg-amber-50 text-amber-800">
+          <Clock3 className="size-5" aria-hidden="true" />
+        </span>
+        <h2 id="next-step-heading" className="mt-3 text-base font-bold text-ink">
+          Menunggu keputusan Anda
+        </h2>
+        <p className="mt-1 text-sm leading-relaxed text-muted">
+          Draft ini membutuhkan persetujuan Anda. Tinjau rincian biaya dan
+          peserta, lalu setujui atau tolak beserta alasannya.
+        </p>
+        <div className="mt-4">{shareBox}</div>
+        <Link
+          to={`/app/approvals/${ownApproval.id}`}
+          className={buttonClassName('primary', 'mt-4 w-full')}
+        >
+          Periksa Persetujuan
+          <ArrowRight className="size-4" aria-hidden="true" />
+        </Link>
+        <p className="mt-3 text-xs text-muted">
+          {approvedCount} dari {order.approvals.length} peserta sudah
+          menyetujui.
+        </p>
+      </section>
+    )
+  } else if (order.status === 'pending_approval') {
+    actionCard = (
+      <section
+        aria-labelledby="next-step-heading"
+        className="rounded-xl border border-line bg-surface p-5"
+      >
+        <span className="flex size-10 items-center justify-center rounded-lg bg-green-50 text-green-700">
+          <CheckCircle2 className="size-5" aria-hidden="true" />
+        </span>
+        <h2 id="next-step-heading" className="mt-3 text-base font-bold text-ink">
+          {ownApproval?.status === 'approved'
+            ? 'Anda sudah menyetujui'
+            : 'Menunggu peserta lain'}
+        </h2>
+        <p className="mt-1 text-sm leading-relaxed text-muted">
+          {pendingOthers.length > 0
+            ? `Menunggu persetujuan ${pendingOthers.length} peserta lain: ${pendingOthers
+                .map((approval) => businessName(approval.businessId))
+                .join(', ')}.`
+            : 'Semua peserta sudah memberikan keputusan.'}
+        </p>
+        <div className="mt-4">{shareBox}</div>
+        {ownApproval && (
+          <Link
+            to={`/app/approvals/${ownApproval.id}`}
+            className={buttonClassName('secondary', 'mt-4 w-full')}
+          >
+            Lihat Keputusan Saya
+          </Link>
+        )}
+      </section>
+    )
+  } else if (order.status === 'approved') {
+    actionCard = (
+      <section
+        aria-labelledby="next-step-heading"
+        className="rounded-xl border border-green-200 bg-surface p-5"
+      >
+        <span className="flex size-10 items-center justify-center rounded-lg bg-green-50 text-green-700">
+          <CheckCircle2 className="size-5" aria-hidden="true" />
+        </span>
+        <h2 id="next-step-heading" className="mt-3 text-base font-bold text-ink">
+          Siap difinalisasi
+        </h2>
+        <p className="mt-1 text-sm leading-relaxed text-muted">
+          Semua {order.approvals.length} peserta sudah menyetujui draft. Salah
+          satu peserta dapat memfinalisasi agar pesanan tercatat di riwayat
+          pembelian.
+        </p>
+        <div className="mt-4">{shareBox}</div>
+        <Button
+          className="mt-4 w-full"
+          onClick={() => {
+            setFinalizeError(null)
+            setFinalizeOpen(true)
+          }}
+        >
+          <Check className="size-4" aria-hidden="true" />
+          Finalisasi Pesanan
+        </Button>
+        <p className="mt-3 text-xs text-muted">
+          Rincian biaya dan peserta tidak berubah setelah difinalisasi.
+        </p>
+      </section>
+    )
+  } else if (
+    order.status === 'needs_revision' ||
+    order.status === 'rejected'
+  ) {
+    actionCard = (
+      <section
+        aria-labelledby="next-step-heading"
+        className="rounded-xl border border-red-200 bg-red-50 p-5"
+      >
+        <span className="flex size-10 items-center justify-center rounded-lg bg-surface text-red-700">
+          <TriangleAlert className="size-5" aria-hidden="true" />
+        </span>
+        <h2
+          id="next-step-heading"
+          className="mt-3 text-base font-bold text-red-900"
+        >
+          Draft perlu revisi
+        </h2>
+        <p className="mt-1 text-sm leading-relaxed text-red-800">
+          Draft ini tidak dapat difinalisasi karena ada penolakan. Tinjau
+          alasannya, lalu ajukan kebutuhan baru agar AI Agent dapat menyusun
+          draft berikutnya.
+        </p>
+
+        {rejectedApprovals.length > 0 && (
+          <ul className="mt-3 space-y-2">
+            {rejectedApprovals.map((approval) => (
+              <li
+                key={approval.id}
+                className="rounded-lg border border-red-200 bg-surface p-3"
+              >
+                <p className="text-xs font-bold text-ink">
+                  Ditolak oleh {businessName(approval.businessId)}
+                </p>
+                <p className="mt-1 text-sm text-red-700">
+                  {approval.rejectionReason ?? 'Tanpa alasan tercatat.'}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="mt-4 flex flex-col gap-2.5">
+          <Link
+            to={`/app/needs/new?product=${order.productId}`}
+            className={buttonClassName('primary', 'w-full')}
+          >
+            Ajukan Kebutuhan Baru
+          </Link>
+          <Link
+            to="/app/procurement"
+            className={buttonClassName('secondary', 'w-full')}
+          >
+            Jalankan AI Agent Lagi
+          </Link>
+        </div>
+      </section>
+    )
+  } else if (order.status === 'finalized') {
+    actionCard = (
+      <section
+        aria-labelledby="next-step-heading"
+        className="rounded-xl border border-green-200 bg-surface p-5"
+      >
+        <span className="flex size-10 items-center justify-center rounded-lg bg-green-50 text-green-700">
+          <BadgeCheck className="size-5" aria-hidden="true" />
+        </span>
+        <h2 id="next-step-heading" className="mt-3 text-base font-bold text-ink">
+          Pesanan selesai
+        </h2>
+        <p className="mt-1 text-sm leading-relaxed text-muted">
+          Group order telah difinalisasi dan tercatat di riwayat pembelian.
+          Tidak ada aksi lanjutan yang diperlukan di workspace ini.
+        </p>
+        <div className="mt-4">{shareBox}</div>
+        <div className="mt-4 flex flex-col gap-2.5">
+          <Link to="/app/orders" className={buttonClassName('primary', 'w-full')}>
+            Lihat Riwayat Pesanan
+          </Link>
+          <Link
+            to="/app/group-orders"
+            className={buttonClassName('secondary', 'w-full')}
+          >
+            Kembali ke Group Buying
+          </Link>
+        </div>
+      </section>
+    )
+  } else {
+    actionCard = (
+      <section
+        aria-labelledby="next-step-heading"
+        className="rounded-xl border border-line bg-surface p-5"
+      >
+        <span className="flex size-10 items-center justify-center rounded-lg bg-canvas text-muted">
+          <FileText className="size-5" aria-hidden="true" />
+        </span>
+        <h2 id="next-step-heading" className="mt-3 text-base font-bold text-ink">
+          Draft masih disusun
+        </h2>
+        <p className="mt-1 text-sm leading-relaxed text-muted">
+          Draft ini belum diajukan untuk persetujuan. Periksa kembali nanti
+          atau hubungi peserta lain.
+        </p>
+      </section>
+    )
+  }
+
+  return (
+    <div className="space-y-5">
+      <Link
+        to="/app/group-orders"
+        className="-ml-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-muted transition-colors hover:bg-surface hover:text-brand-dark"
+      >
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        Kembali ke Group Buying
+      </Link>
+
+      {justFinalized && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800"
+        >
+          <CheckCircle2
+            className="mt-0.5 size-4 shrink-0"
+            aria-hidden="true"
+          />
+          <span>
+            Group order {order.orderNumber} berhasil difinalisasi dan sekarang
+            tercatat di riwayat pembelian.
+          </span>
+        </div>
+      )}
+
+      <header>
+        <p className="text-xs font-bold tracking-[0.14em] text-brand uppercase">
+          Workspace Group Order
+        </p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
+            {order.orderNumber}
+          </h1>
+          <StatusBadge status={order.status} />
+        </div>
+        <p className="mt-2 text-sm text-muted">
+          Dibuat {formatDateTime(order.createdAt)} · Terakhir diperbarui{' '}
+          {formatDateTime(order.updatedAt)}
+        </p>
+      </header>
+
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)]">
+        <div className="order-2 min-w-0 space-y-6 lg:order-1">
+          <section
+            aria-labelledby="order-summary-heading"
+            className="rounded-xl border border-line bg-surface p-5 sm:p-6"
+          >
+            <h2
+              id="order-summary-heading"
+              className="text-base font-bold text-ink"
+            >
+              Ringkasan pesanan
+            </h2>
+
+            <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center">
+              {product && (
+                <img
+                  src={product.imageUrl}
+                  alt=""
+                  className="h-20 w-28 shrink-0 rounded-lg border border-line bg-canvas object-cover"
+                />
+              )}
+              <div className="min-w-0">
+                <p className="text-lg font-bold text-ink">
+                  {product?.name ?? 'Produk'}
+                </p>
+                <p className="mt-0.5 text-sm text-muted">
+                  {product
+                    ? `${product.category} · ${product.size} · ${product.material}`
+                    : 'Detail produk tidak tersedia'}
+                </p>
+                <p className="mt-1 text-sm text-muted">
+                  Supplier:{' '}
+                  <span className="font-semibold text-ink">
+                    {supplier?.name ?? 'Supplier'}
+                  </span>
+                  {supplier?.description ? ` — ${supplier.description}` : ''}
+                </p>
+              </div>
+            </div>
+
+            <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-line pt-5 sm:grid-cols-4">
+              <div>
+                <dt className="text-xs text-muted">Total kebutuhan</dt>
+                <dd className="mt-1 text-base font-extrabold text-ink">
+                  {order.totalQuantity} {unit}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">Harga per unit</dt>
+                <dd className="mt-1 text-base font-extrabold text-ink">
+                  {formatRupiah(order.items[0]?.unitPrice ?? 0)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">Total pembelian</dt>
+                <dd className="mt-1 text-base font-extrabold text-brand-dark">
+                  {formatRupiah(order.totalAmount)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted">Bagian Anda</dt>
+                <dd className="mt-1 text-base font-extrabold text-ink">
+                  {formatRupiah(ownShare)}
+                </dd>
+              </div>
+            </dl>
+          </section>
+
+          <section
+            aria-labelledby="cost-split-heading"
+            className="overflow-hidden rounded-xl border border-line bg-surface"
+          >
+            <div className="border-b border-line px-5 py-4 sm:px-6">
+              <h2
+                id="cost-split-heading"
+                className="text-base font-bold text-ink"
+              >
+                Pembagian biaya peserta
+              </h2>
+              <p className="mt-0.5 text-sm text-muted">
+                Setiap UMKM membayar sesuai jumlah kebutuhannya dengan harga
+                unit yang sama.
+              </p>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[560px] text-left text-sm">
+                <caption className="sr-only">
+                  Rincian pembagian biaya peserta {order.orderNumber}
+                </caption>
+                <thead className="bg-canvas text-xs tracking-wider text-muted uppercase">
+                  <tr>
+                    <th scope="col" className="px-5 py-3 font-semibold sm:px-6">
+                      UMKM
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-4 py-3 text-right font-semibold"
+                    >
+                      Jumlah
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-4 py-3 text-right font-semibold"
+                    >
+                      Harga/unit
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-5 py-3 text-right font-semibold sm:px-6"
+                    >
+                      Subtotal
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {order.items.map((item) => {
+                    const isOwn = item.businessId === currentBusiness.id
+                    return (
+                      <tr
+                        key={item.businessId}
+                        className={isOwn ? 'bg-brand-light/40' : undefined}
+                      >
+                        <th
+                          scope="row"
+                          className="px-5 py-3.5 text-left font-semibold text-ink sm:px-6"
+                        >
+                          {businessName(item.businessId)}
+                          {isOwn && (
+                            <span className="ml-2 inline-flex rounded-full bg-brand-light px-2 py-0.5 text-[11px] font-bold text-brand-dark">
+                              Anda
+                            </span>
+                          )}
+                        </th>
+                        <td className="px-4 py-3.5 text-right whitespace-nowrap text-ink">
+                          {item.quantity} {unit}
+                        </td>
+                        <td className="px-4 py-3.5 text-right whitespace-nowrap text-muted">
+                          {formatRupiah(item.unitPrice)}
+                        </td>
+                        <td className="px-5 py-3.5 text-right font-semibold whitespace-nowrap text-ink sm:px-6">
+                          {formatRupiah(item.subtotal)}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+                <tfoot className="border-t border-line bg-canvas">
+                  <tr>
+                    <th
+                      scope="row"
+                      className="px-5 py-3.5 text-left text-sm font-bold text-ink sm:px-6"
+                    >
+                      Total
+                    </th>
+                    <td className="px-4 py-3.5 text-right text-sm font-semibold whitespace-nowrap text-ink">
+                      {order.totalQuantity} {unit}
+                    </td>
+                    <td className="px-4 py-3.5" />
+                    <td className="px-5 py-3.5 text-right text-sm font-extrabold whitespace-nowrap text-ink sm:px-6">
+                      {formatRupiah(order.totalAmount)}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </section>
+
+          <section
+            aria-labelledby="approvals-status-heading"
+            className="overflow-hidden rounded-xl border border-line bg-surface"
+          >
+            <div className="flex flex-col gap-1 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+              <div>
+                <h2
+                  id="approvals-status-heading"
+                  className="text-base font-bold text-ink"
+                >
+                  Status persetujuan
+                </h2>
+                <p className="mt-0.5 text-sm text-muted">
+                  Semua peserta harus menyetujui sebelum pesanan dapat
+                  difinalisasi.
+                </p>
+              </div>
+              <span className="text-sm font-semibold whitespace-nowrap text-ink">
+                {approvedCount} dari {order.approvals.length} menyetujui
+              </span>
+            </div>
+
+            <ul className="divide-y divide-line">
+              {order.approvals.map((approval) => {
+                const isOwn = approval.businessId === currentBusiness.id
+                const owner = ownerName(approval.businessId)
+                return (
+                  <li
+                    key={approval.id}
+                    className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-6"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-ink">
+                        {businessName(approval.businessId)}
+                        {isOwn && (
+                          <span className="ml-2 inline-flex rounded-full bg-brand-light px-2 py-0.5 text-[11px] font-bold text-brand-dark">
+                            Anda
+                          </span>
+                        )}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted">
+                        {owner ? `Pemilik: ${owner}` : 'Pemilik UMKM'}
+                        {approval.status === 'pending'
+                          ? ` · Draft dikirim ${formatDateTime(approval.createdAt)}`
+                          : approval.respondedAt
+                            ? ` · Diputuskan ${formatDateTime(approval.respondedAt)}`
+                            : ''}
+                      </p>
+                      {approval.status === 'rejected' &&
+                        approval.rejectionReason && (
+                          <p className="mt-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm leading-relaxed text-red-700">
+                            <span className="font-semibold">
+                              Alasan penolakan:
+                            </span>{' '}
+                            {approval.rejectionReason}
+                          </p>
+                        )}
+                    </div>
+                    <StatusBadge
+                      status={approval.status}
+                      className="shrink-0"
+                    />
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        </div>
+
+        <div className="order-1 min-w-0 space-y-6 lg:order-2">
+          {actionCard}
+
+          <section
+            aria-labelledby="recommendation-heading"
+            className="rounded-xl border border-line bg-surface p-5"
+          >
+            <h2
+              id="recommendation-heading"
+              className="text-xs font-bold tracking-wider text-brand-dark uppercase"
+            >
+              Rekomendasi pengadaan
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-ink">
+              {order.recommendation}
+            </p>
+            <p className="mt-3 flex items-start gap-2 text-xs text-muted">
+              <ShieldCheck
+                className="mt-0.5 size-4 shrink-0 text-brand"
+                aria-hidden="true"
+              />
+              Rekomendasi disusun dari perbandingan harga tier supplier pada
+              data demo.
+            </p>
+          </section>
+        </div>
+      </div>
+
+      <Modal
+        open={finalizeOpen}
+        onClose={closeFinalizeModal}
+        title={`Finalisasi ${order.orderNumber}?`}
+        description="Periksa ringkasan sebelum pesanan dikunci sebagai selesai."
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeFinalizeModal}>
+              Batal
+            </Button>
+            <Button onClick={handleFinalize}>
+              <Check className="size-4" aria-hidden="true" />
+              Ya, Finalisasi Pesanan
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <dl className="grid grid-cols-1 gap-4 rounded-xl border border-line bg-canvas p-4 sm:grid-cols-2">
+            <div>
+              <dt className="text-xs text-muted">Produk</dt>
+              <dd className="mt-0.5 text-sm font-semibold text-ink">
+                {product?.name ?? 'Produk'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Supplier</dt>
+              <dd className="mt-0.5 text-sm font-semibold text-ink">
+                {supplier?.name ?? 'Supplier'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Total pembelian</dt>
+              <dd className="mt-0.5 text-sm font-extrabold text-ink">
+                {formatRupiah(order.totalAmount)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Bagian Anda</dt>
+              <dd className="mt-0.5 text-sm font-semibold text-ink">
+                {formatRupiah(ownShare)}
+              </dd>
+            </div>
+          </dl>
+          <p className="text-sm leading-relaxed text-muted">
+            Setelah difinalisasi, group order tercatat sebagai{' '}
+            <span className="font-semibold text-ink">Selesai</span> di riwayat
+            pembelian dan tidak dapat diubah lagi di demo ini.
+          </p>
+          {finalizeError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
+            >
+              <CircleAlert
+                className="mt-0.5 size-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span>{finalizeError}</span>
+            </div>
+          )}
+        </div>
+      </Modal>
+    </div>
+  )
+}

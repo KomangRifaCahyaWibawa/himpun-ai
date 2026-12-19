@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="Ilustrasi gelas plastik PP 12 oz">
+  <rect width="400" height="300" fill="#F2F7EE"/>
+  <circle cx="326" cy="66" r="44" fill="#DCFCE7"/>
+  <circle cx="72" cy="232" r="26" fill="#E3F0EA"/>
+  <ellipse cx="200" cy="252" rx="94" ry="12" fill="#14532D" opacity="0.1"/>
+  <path d="M176 66c-8-10 8-18 0-30" fill="none" stroke="#059669" stroke-width="5" stroke-linecap="round" opacity="0.55"/>
+  <path d="M200 60c-8-12 8-22 0-36" fill="none" stroke="#059669" stroke-width="5" stroke-linecap="round" opacity="0.65"/>
+  <path d="M224 66c-8-10 8-18 0-30" fill="none" stroke="#059669" stroke-width="5" stroke-linecap="round" opacity="0.55"/>
+  <path d="M140 116L164 238Q166 246 175 246H225Q234 246 236 238L260 116Z" fill="#FFFFFF"/>
+  <path d="M244 130L228 232" fill="none" stroke="#DCFCE7" stroke-width="10" stroke-linecap="round" opacity="0.9"/>
+  <path d="M146 148H254L244 204H156Z" fill="#D9B382"/>
+  <path d="M174 158L176 196M200 155V197M226 158L224 196" fill="none" stroke="#C69A66" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="200" cy="176" r="19" fill="#F8FAF8"/>
+  <g transform="translate(192.3 168.3) scale(0.72)" fill="none" stroke="#166534" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>
+    <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
+  </g>
+  <path d="M146 148H254M156 204H244" fill="none" stroke="#B08968" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M140 116L164 238Q166 246 175 246H225Q234 246 236 238L260 116" fill="none" stroke="#14532D" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M148 100Q156 76 200 76Q244 76 252 100Z" fill="#166534" stroke="#14532D" stroke-width="5" stroke-linejoin="round"/>
+  <rect x="130" y="98" width="140" height="22" rx="11" fill="#14532D"/>
+  <path d="M146 109H206" fill="none" stroke="#059669" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="240" cy="109" r="4" fill="#34D399" opacity="0.85"/>
+</svg>
