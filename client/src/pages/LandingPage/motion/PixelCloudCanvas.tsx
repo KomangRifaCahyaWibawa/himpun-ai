@@ -63,7 +63,6 @@ export function PixelCloudCanvas({ className = '' }: { className?: string }) {
       if (width <= 0 || height <= 0) return
       const time = reduced ? 0 : (now - startTime) / 1000
       const block = Math.max(8, Math.min(20, Math.floor(width / 64)))
-      const speedScale = block / 20
 
       context.clearRect(0, 0, width, height)
       for (const cloud of CLOUDS) {
@@ -72,7 +71,7 @@ export function PixelCloudCanvas({ className = '' }: { className?: string }) {
         const cloudWidth = columns * block
         const cloudHeight = rows * block
         const span = width + cloudWidth
-        const rawX = cloud.x * span + time * cloud.speed * speedScale
+        const rawX = cloud.x * span + time * cloud.speed
         const x = ((rawX % span) + span) % span - cloudWidth
         const y = cloud.y * height - cloudHeight / 2
         const startX = Math.round(x)

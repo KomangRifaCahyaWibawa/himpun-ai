@@ -10,11 +10,12 @@ import {
   ShieldCheck,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { StatusBadge } from '../../../components/shared/StatusBadge'
 import { formatRupiah, getInitials } from '../../../utils/format'
 import { scenario } from '../scenario'
 import { useReducedMotion } from './useReducedMotion'
+import { useTimelineProgress } from './useTimelineProgress'
 
 interface StepMeta {
   number: string
@@ -336,42 +337,67 @@ function WorkspaceHeader({ activeStep }: { activeStep: number }) {
   )
 }
 
-function StaticProcurementSteps() {
+function TimelineStepMarker({ index }: { index: number }) {
   return (
-    <ol className="space-y-10">
+    <div className="relative flex w-8 shrink-0 items-start justify-center">
+      <span
+        data-timeline-circle
+        aria-hidden="true"
+        className="timeline-circle relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full border-2 text-[10px] font-extrabold tabular-nums"
+      >
+        {index + 1}
+      </span>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-6 bottom-0 left-1/2 w-[2px] -translate-x-1/2"
+      >
+        <span className="absolute inset-0 rounded-full bg-line" />
+        <span className="timeline-line absolute inset-0 rounded-full bg-brand" />
+      </span>
+    </div>
+  )
+}
+
+function StaticProcurementSteps() {
+  const listRef = useRef<HTMLOListElement>(null)
+  useTimelineProgress(listRef)
+
+  return (
+    <ol ref={listRef} className="relative">
       {STEPS.map((step, index) => {
         const Icon = step.icon
+        const isLast = index === STEPS.length - 1
         return (
           <li
             key={step.number}
-            className="relative border-l-2 border-brand-light pl-5 sm:pl-6"
+            data-timeline-segment
+            className="relative"
           >
-            <span
-              className="absolute top-0 -left-[13px] flex size-6 items-center justify-center rounded-full border-2 border-brand bg-surface text-[10px] font-extrabold text-brand"
-              aria-hidden="true"
-            >
-              {index + 1}
-            </span>
-            <div className="flex items-start gap-3">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-light text-brand-dark">
-                <Icon className="size-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[11px] font-bold tracking-[0.16em] text-muted uppercase">
-                  Langkah {step.number}
+            <div className="flex items-stretch gap-3 sm:gap-4">
+              <TimelineStepMarker index={index} />
+              <div className={`min-w-0 flex-1 ${isLast ? '' : 'pb-10 sm:pb-12'}`}>
+                <div className="flex items-start gap-3">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-light text-brand-dark">
+                    <Icon className="size-5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold tracking-[0.16em] text-muted uppercase">
+                      Langkah {step.number}
+                    </p>
+                    <h3 className="mt-0.5 font-serif text-2xl leading-tight text-ink sm:text-3xl">
+                      {step.title}
+                    </h3>
+                  </div>
+                </div>
+                <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted">
+                  {step.description}
                 </p>
-                <h3 className="mt-0.5 font-serif text-2xl leading-tight text-ink sm:text-3xl">
-                  {step.title}
-                </h3>
-              </div>
-            </div>
-            <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted">
-              {step.description}
-            </p>
-            <div className="mt-5 overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_16px_40px_-32px_rgba(15,41,30,0.4)]">
-              <StepToolBar step={step} />
-              <div className="p-4 sm:p-5">
-                <StepBody stepIndex={index} />
+                <div className="mt-5 overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_16px_40px_-32px_rgba(15,41,30,0.4)]">
+                  <StepToolBar step={step} />
+                  <div className="p-4 sm:p-5">
+                    <StepBody stepIndex={index} />
+                  </div>
+                </div>
               </div>
             </div>
           </li>
@@ -383,128 +409,72 @@ function StaticProcurementSteps() {
 
 function DesktopProcurementDeck() {
   const [activeStep, setActiveStep] = useState(0)
-  const deckRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const deck = deckRef.current
-    if (!deck) return
-    const stepElements = Array.from(
-      deck.querySelectorAll<HTMLElement>('[data-deck-step]'),
-    )
-    if (!stepElements.length) return
-
-    let frame = 0
-    let visible = true
-
-    const compute = () => {
-      frame = 0
-      const line = window.innerHeight * 0.52
-      let next = 0
-      stepElements.forEach((element, index) => {
-        if (element.getBoundingClientRect().top <= line) next = index
-      })
-      setActiveStep((current) => (current === next ? current : next))
-    }
-
-    const cancel = () => {
-      if (frame) {
-        cancelAnimationFrame(frame)
-        frame = 0
-      }
-    }
-
-    const schedule = () => {
-      if (!visible || document.hidden || frame) return
-      frame = requestAnimationFrame(compute)
-    }
-
-    const handleVisibility = () => {
-      if (document.hidden) cancel()
-      else schedule()
-    }
-
-    let observer: IntersectionObserver | undefined
-    if ('IntersectionObserver' in window) {
-      observer = new IntersectionObserver(
-        (entries) => {
-          visible = entries.some((entry) => entry.isIntersecting)
-          if (visible) schedule()
-          else cancel()
-        },
-        { rootMargin: '10% 0px 10% 0px' },
-      )
-      observer.observe(deck)
-    }
-
-    window.addEventListener('scroll', schedule, { passive: true })
-    window.addEventListener('resize', schedule)
-    document.addEventListener('visibilitychange', handleVisibility)
-    compute()
-
-    return () => {
-      cancel()
-      observer?.disconnect()
-      window.removeEventListener('scroll', schedule)
-      window.removeEventListener('resize', schedule)
-      document.removeEventListener('visibilitychange', handleVisibility)
-    }
-  }, [])
+  const listRef = useRef<HTMLOListElement>(null)
+  useTimelineProgress(listRef, { onActiveStepChange: setActiveStep })
 
   return (
-    <div
-      ref={deckRef}
-      className="grid grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] items-start gap-12 xl:gap-16"
-    >
-      <ol aria-label="Empat langkah pengadaan kolektif">
+    <div className="grid grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] items-start gap-12 xl:gap-16">
+      <ol ref={listRef} aria-label="Empat langkah pengadaan kolektif">
         {STEPS.map((step, index) => {
           const Icon = step.icon
           const active = index === activeStep
+          const isLast = index === STEPS.length - 1
           return (
             <li
               key={step.number}
               data-deck-step
+              data-timeline-segment
               aria-current={active ? 'step' : undefined}
-              className="flex min-h-[56vh] flex-col justify-center py-10"
+              className="relative"
             >
-              <div className="flex items-center gap-3">
-                <span
-                  className={`h-0.5 w-12 origin-left rounded-full bg-brand transition-transform duration-500 ${
-                    active ? 'scale-x-100' : 'scale-x-0'
-                  }`}
-                />
-                <span
-                  className={`text-xs font-bold tracking-[0.16em] uppercase transition-colors duration-300 ${
-                    active ? 'text-brand' : 'text-muted/70'
+              <div className="flex items-stretch gap-4 xl:gap-5">
+                <TimelineStepMarker index={index} />
+                <div
+                  className={`min-w-0 flex-1 ${
+                    isLast ? '' : 'min-h-[48vh] pb-16'
                   }`}
                 >
-                  Langkah {step.number}
-                </span>
+                  <div className="flex items-center gap-3">
+                    <span
+                      className={`h-0.5 w-12 origin-left rounded-full bg-brand transition-transform duration-500 ${
+                        active ? 'scale-x-100' : 'scale-x-0'
+                      }`}
+                    />
+                    <span
+                      className={`text-xs font-bold tracking-[0.16em] uppercase transition-colors duration-300 ${
+                        active ? 'text-brand' : 'text-muted/70'
+                      }`}
+                    >
+                      Langkah {step.number}
+                    </span>
+                  </div>
+                  <div className="mt-4 flex items-center gap-3">
+                    <span
+                      className={`flex size-10 shrink-0 items-center justify-center rounded-lg border transition-colors duration-300 ${
+                        active
+                          ? 'border-brand-light bg-brand-light text-brand-dark'
+                          : 'border-line bg-surface text-muted'
+                      }`}
+                    >
+                      <Icon className="size-5" aria-hidden="true" />
+                    </span>
+                    <h3
+                      className={`font-serif text-3xl leading-tight transition-colors duration-300 xl:text-4xl ${
+                        active ? 'text-ink' : 'text-muted'
+                      }`}
+                    >
+                      {step.title}
+                    </h3>
+                  </div>
+                  <p
+                    className={`mt-3 max-w-md text-base leading-relaxed transition-colors duration-300 ${
+                      active ? 'text-muted' : 'text-muted/75'
+                    }`}
+                  >
+                    {step.description}
+                  </p>
+                </div>
               </div>
-              <div className="mt-4 flex items-center gap-3">
-                <span
-                  className={`flex size-10 shrink-0 items-center justify-center rounded-lg border transition-colors duration-300 ${
-                    active
-                      ? 'border-brand-light bg-brand-light text-brand-dark'
-                      : 'border-line bg-surface text-muted'
-                  }`}
-                >
-                  <Icon className="size-5" aria-hidden="true" />
-                </span>
-                <h3
-                  className={`font-serif text-3xl leading-tight transition-colors duration-300 xl:text-4xl ${
-                    active ? 'text-ink' : 'text-muted'
-                  }`}
-                >
-                  {step.title}
-                </h3>
-              </div>
-              <p
-                className={`mt-3 max-w-md text-base leading-relaxed transition-colors duration-300 ${
-                  active ? 'text-muted' : 'text-muted/75'
-                }`}
-              >
-                {step.description}
-              </p>
             </li>
           )
         })}

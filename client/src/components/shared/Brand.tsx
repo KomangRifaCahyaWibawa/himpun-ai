@@ -4,16 +4,19 @@ interface BrandProps {
   to?: string
   inverted?: boolean
   className?: string
+  onClick?: () => void
 }
 
 export function Brand({
   to = '/',
   inverted = false,
   className = '',
+  onClick,
 }: BrandProps) {
   return (
     <Link
       to={to}
+      onClick={onClick}
       className={`inline-flex min-h-11 items-center gap-2.5 rounded-lg ${className}`}
     >
       <span

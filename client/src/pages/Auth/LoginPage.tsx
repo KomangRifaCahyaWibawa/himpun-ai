@@ -69,13 +69,19 @@ export default function LoginPage() {
   return (
     <AuthLayout>
       <div>
-        <p className="text-xs font-bold tracking-[0.16em] text-brand uppercase">
-          Masuk akun
-        </p>
-        <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-ink">
+        <div className="flex items-center gap-2">
+          <span className="flex gap-[3px]" aria-hidden="true">
+            <span className="size-1.5 rounded-[1px] bg-brand" />
+            <span className="size-1.5 rounded-[1px] bg-pixel-3" />
+          </span>
+          <p className="text-xs font-bold tracking-[0.16em] text-brand uppercase">
+            Masuk akun
+          </p>
+        </div>
+        <h1 className="mt-3 font-serif text-4xl leading-[1.02] tracking-[-0.01em] text-ink sm:text-5xl">
           Selamat datang kembali
         </h1>
-        <p className="mt-2 text-base text-muted">
+        <p className="mt-4 text-base leading-relaxed text-muted">
           Masuk untuk mengelola kebutuhan, draft group order, dan persetujuan
           UMKM Anda.
         </p>
@@ -85,7 +91,7 @@ export default function LoginPage() {
         {formError && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
+            className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3.5 text-sm font-medium text-red-700"
           >
             <CircleAlert
               className="mt-0.5 size-4 shrink-0"
@@ -148,35 +154,45 @@ export default function LoginPage() {
 
       <section
         aria-labelledby="demo-login-heading"
-        className="mt-8 border-t border-line pt-6"
+        className="mt-6 overflow-hidden rounded-2xl border border-line bg-surface"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
           <h2
             id="demo-login-heading"
-            className="text-sm font-bold text-ink"
+            className="flex items-center gap-2 text-sm font-bold text-ink"
           >
+            <span
+              className="size-1.5 rounded-[1px] bg-brand"
+              aria-hidden="true"
+            />
             Akun demo
           </h2>
-          <span className="rounded-full border border-line bg-canvas px-2.5 py-1 text-xs font-medium text-muted">
+          <span className="rounded-full border border-line bg-canvas px-2.5 py-1 text-xs font-medium text-muted tabular-nums">
             Password: {DEMO_PASSWORD}
           </span>
         </div>
-        <p className="mt-2 text-sm text-muted">
+        <p className="px-5 pt-4 text-sm leading-relaxed text-muted">
           Pilih UMKM demo untuk langsung masuk dan mencoba alur yang berbeda.
         </p>
-        <div className="mt-3 grid gap-2">
-          {demoAccounts.map((account) => (
+        <div className="mt-3 divide-y divide-line border-t border-line">
+          {demoAccounts.map((account, index) => (
             <button
               key={account.email}
               type="button"
               onClick={() => handleDemoLogin(account.email)}
-              className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3.5 py-2.5 text-left transition-colors hover:border-brand-accent/50 hover:bg-brand-light/50"
+              className="group flex min-h-11 w-full items-center gap-3 px-5 py-3 text-left transition-colors duration-200 hover:bg-canvas focus-visible:-outline-offset-2 motion-reduce:transition-none"
             >
-              <span className="min-w-0">
+              <span
+                className="w-4 shrink-0 text-[10px] font-bold text-muted tabular-nums"
+                aria-hidden="true"
+              >
+                {String(index + 1).padStart(2, '0')}
+              </span>
+              <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold text-ink">
                   Masuk sebagai {account.businessName}
                 </span>
-                <span className="block truncate text-xs text-muted">
+                <span className="mt-0.5 block truncate text-xs text-muted">
                   {account.ownerName} · {account.email}
                 </span>
               </span>
@@ -187,7 +203,7 @@ export default function LoginPage() {
             </button>
           ))}
         </div>
-        <p className="mt-3 flex items-start gap-2 text-xs text-muted">
+        <p className="flex items-start gap-2 border-t border-line bg-canvas/70 px-5 py-3 text-xs leading-relaxed text-muted">
           <ShieldCheck
             className="mt-0.5 size-4 shrink-0 text-brand-accent"
             aria-hidden="true"

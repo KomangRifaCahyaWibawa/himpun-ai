@@ -104,23 +104,29 @@ export default function RegisterPage() {
   return (
     <AuthLayout>
       <div>
-        <p className="text-xs font-bold tracking-[0.16em] text-brand uppercase">
-          Daftar UMKM
-        </p>
-        <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-ink">
+        <div className="flex items-center gap-2">
+          <span className="flex gap-[3px]" aria-hidden="true">
+            <span className="size-1.5 rounded-[1px] bg-brand" />
+            <span className="size-1.5 rounded-[1px] bg-pixel-3" />
+          </span>
+          <p className="text-xs font-bold tracking-[0.16em] text-brand uppercase">
+            Daftar UMKM
+          </p>
+        </div>
+        <h1 className="mt-3 font-serif text-4xl leading-[1.02] tracking-[-0.01em] text-ink sm:text-5xl">
           Buat akun Himpun
         </h1>
-        <p className="mt-2 text-base text-muted">
+        <p className="mt-4 text-base leading-relaxed text-muted">
           Satu akun untuk mengajukan kebutuhan, menjalankan AI Agent, dan
           menyetujui draft group order.
         </p>
       </div>
 
-      <form noValidate onSubmit={handleSubmit} className="mt-8 space-y-5">
+      <form noValidate onSubmit={handleSubmit} className="mt-8 space-y-6">
         {formError && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
+            className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3.5 text-sm font-medium text-red-700"
           >
             <CircleAlert
               className="mt-0.5 size-4 shrink-0"
@@ -130,95 +136,132 @@ export default function RegisterPage() {
           </div>
         )}
 
-        <div className="grid gap-5 sm:grid-cols-2">
-          <TextField
-            id="register-owner"
-            label="Nama pemilik"
-            autoComplete="name"
-            placeholder="Contoh: Rina Pratama"
-            value={ownerName}
-            onChange={(event) => {
-              setOwnerName(event.target.value)
-              clearError('ownerName')
-            }}
-            error={errors.ownerName}
-            required
-          />
-          <TextField
-            id="register-business"
-            label="Nama UMKM"
-            autoComplete="organization"
-            placeholder="Contoh: Kopi Senja"
-            value={businessName}
-            onChange={(event) => {
-              setBusinessName(event.target.value)
-              clearError('businessName')
-            }}
-            error={errors.businessName}
-            required
-          />
+        <div
+          role="group"
+          aria-labelledby="register-business-group"
+          className="border-t border-line pt-5"
+        >
+          <p
+            id="register-business-group"
+            className="flex items-center gap-2 text-[11px] font-bold tracking-[0.14em] text-muted uppercase"
+          >
+            <span
+              className="size-1.5 rounded-[1px] bg-brand"
+              aria-hidden="true"
+            />
+            01 · Data pemilik & usaha
+          </p>
+          <div className="mt-4 space-y-5">
+            <div className="grid gap-5 sm:grid-cols-2">
+              <TextField
+                id="register-owner"
+                label="Nama pemilik"
+                autoComplete="name"
+                placeholder="Contoh: Rina Pratama"
+                value={ownerName}
+                onChange={(event) => {
+                  setOwnerName(event.target.value)
+                  clearError('ownerName')
+                }}
+                error={errors.ownerName}
+                required
+              />
+              <TextField
+                id="register-business"
+                label="Nama UMKM"
+                autoComplete="organization"
+                placeholder="Contoh: Kopi Senja"
+                value={businessName}
+                onChange={(event) => {
+                  setBusinessName(event.target.value)
+                  clearError('businessName')
+                }}
+                error={errors.businessName}
+                required
+              />
+            </div>
+
+            <SelectField
+              id="register-business-type"
+              label="Jenis usaha"
+              placeholder="Pilih jenis usaha"
+              options={businessTypeOptions}
+              value={businessType}
+              onChange={(event) => {
+                setBusinessType(event.target.value)
+                clearError('businessType')
+              }}
+              error={errors.businessType}
+              required
+            />
+          </div>
         </div>
 
-        <SelectField
-          id="register-business-type"
-          label="Jenis usaha"
-          placeholder="Pilih jenis usaha"
-          options={businessTypeOptions}
-          value={businessType}
-          onChange={(event) => {
-            setBusinessType(event.target.value)
-            clearError('businessType')
-          }}
-          error={errors.businessType}
-          required
-        />
+        <div
+          role="group"
+          aria-labelledby="register-account-group"
+          className="border-t border-line pt-5"
+        >
+          <p
+            id="register-account-group"
+            className="flex items-center gap-2 text-[11px] font-bold tracking-[0.14em] text-muted uppercase"
+          >
+            <span
+              className="size-1.5 rounded-[1px] bg-brand"
+              aria-hidden="true"
+            />
+            02 · Akses akun
+          </p>
+          <div className="mt-4 space-y-5">
+            <TextField
+              id="register-email"
+              label="Email"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              placeholder="nama@usaha.id"
+              value={email}
+              onChange={(event) => {
+                setEmail(event.target.value)
+                clearError('email')
+              }}
+              error={errors.email}
+              required
+            />
 
-        <TextField
-          id="register-email"
-          label="Email"
-          type="email"
-          inputMode="email"
-          autoComplete="email"
-          placeholder="nama@usaha.id"
-          value={email}
-          onChange={(event) => {
-            setEmail(event.target.value)
-            clearError('email')
-          }}
-          error={errors.email}
-          required
-        />
-
-        <div className="grid gap-5 sm:grid-cols-2">
-          <TextField
-            id="register-password"
-            label="Password"
-            type="password"
-            autoComplete="new-password"
-            hint="Minimal 8 karakter."
-            placeholder="Buat password"
-            value={password}
-            onChange={(event) => {
-              setPassword(event.target.value)
-              clearError('password')
-            }}
-            error={errors.password}
-            required
-          />
-          <TextField
-            id="register-confirm-password"
-            label="Konfirmasi password"
-            type="password"
-            autoComplete="new-password"
-            placeholder="Ulangi password"
-            value={confirmPassword}
-            onChange={(event) => {
-              setConfirmPassword(event.target.value)
-              clearError('confirmPassword')
-            }}
-            error={errors.confirmPassword}
-            required
-          />
+            <div className="grid gap-5 sm:grid-cols-2">
+              <TextField
+                id="register-password"
+                label="Password"
+                type="password"
+                autoComplete="new-password"
+                hint="Minimal 8 karakter."
+                placeholder="Buat password"
+                value={password}
+                onChange={(event) => {
+                  setPassword(event.target.value)
+                  clearError('password')
+                }}
+                error={errors.password}
+                required
+              />
+              <TextField
+                id="register-confirm-password"
+                label="Konfirmasi password"
+                type="password"
+                autoComplete="new-password"
+                hint="Ulangi password yang sama."
+                placeholder="Ulangi password"
+                value={confirmPassword}
+                onChange={(event) => {
+                  setConfirmPassword(event.target.value)
+                  clearError('confirmPassword')
+                }}
+                error={errors.confirmPassword}
+                required
+              />
+            </div>
+          </div>
         </div>
 
         <Button type="submit" className="w-full">

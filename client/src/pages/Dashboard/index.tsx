@@ -12,9 +12,9 @@ import {
   XCircle,
   type LucideIcon,
 } from 'lucide-react'
+import type { CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { EmptyState } from '../../components/shared/EmptyState'
-import { PageHeader } from '../../components/shared/PageHeader'
 import { StatusBadge } from '../../components/shared/StatusBadge'
 import { buttonClassName } from '../../components/ui/buttonStyles'
 import { useApp } from '../../store/AppContext'
@@ -39,10 +39,13 @@ const activityStyles: Record<
   { icon: LucideIcon; className: string }
 > = {
   need: { icon: ClipboardList, className: 'bg-brand-light text-brand-dark' },
-  draft: { icon: FileText, className: 'bg-canvas text-muted' },
+  draft: {
+    icon: FileText,
+    className: 'border border-line bg-canvas text-muted',
+  },
   approved: { icon: CheckCircle2, className: 'bg-green-50 text-green-700' },
   rejected: { icon: XCircle, className: 'bg-red-50 text-red-700' },
-  finalized: { icon: ShieldCheck, className: 'bg-brand-light text-brand-dark' },
+  finalized: { icon: ShieldCheck, className: 'bg-forest text-[#86EFAC]' },
 }
 
 export default function DashboardPage() {
@@ -51,6 +54,7 @@ export default function DashboardPage() {
     currentBusiness,
     businesses,
     products,
+    suppliers,
     needs,
     groupOrders,
     pendingApprovals,
@@ -62,6 +66,9 @@ export default function DashboardPage() {
     products.find((product) => product.id === productId)
   const businessName = (businessId: string) =>
     businesses.find((business) => business.id === businessId)?.name ?? 'UMKM'
+  const supplierName = (supplierId: string) =>
+    suppliers.find((supplier) => supplier.id === supplierId)?.name ??
+    'Supplier'
   const ownShare = (order: GroupOrder) =>
     order.items
       .filter((item) => item.businessId === currentBusiness.id)
@@ -75,6 +82,44 @@ export default function DashboardPage() {
     (sum, need) => sum + need.quantity,
     0,
   )
+  const draftedNeeds = myNeeds.filter((need) => need.status === 'drafted')
+  const draftedQuantity = draftedNeeds.reduce(
+    (sum, need) => sum + need.quantity,
+    0,
+  )
+  const totalNeedsQuantity = activeQuantity + draftedQuantity
+
+  const activeNeedGroups = new Map<
+    string,
+    {
+      productId: string
+      name: string
+      unit: string
+      size: string
+      material: string
+      quantity: number
+    }
+  >()
+  for (const need of activeNeeds) {
+    const product = productOf(need.productId)
+    const current = activeNeedGroups.get(need.productId)
+    if (current) {
+      current.quantity += need.quantity
+    } else {
+      activeNeedGroups.set(need.productId, {
+        productId: need.productId,
+        name: product?.name ?? 'Produk',
+        unit: need.specification.unit,
+        size: need.specification.size,
+        material: need.specification.material,
+        quantity: need.quantity,
+      })
+    }
+  }
+  const activeNeedBreakdown = [...activeNeedGroups.values()].sort(
+    (a, b) => b.quantity - a.quantity,
+  )
+  const maxActiveNeedQuantity = activeNeedBreakdown[0]?.quantity ?? 0
 
   const myOrders = groupOrders.filter((order) =>
     order.items.some((item) => item.businessId === currentBusiness.id),
@@ -84,6 +129,9 @@ export default function DashboardPage() {
       order.status === 'pending_approval' ||
       order.status === 'approved' ||
       order.status === 'needs_revision',
+  )
+  const runningOrders = [...activeOrders].sort(
+    (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
   )
   const finalizedOrders = myOrders
     .filter((order) => order.status === 'finalized')
@@ -127,6 +175,9 @@ export default function DashboardPage() {
       icon: ReceiptText,
     },
   ]
+  const featuredStat = stats[0]
+  const secondaryStats = stats.slice(1)
+  const FeaturedStatIcon = featuredStat.icon
 
   const activities: ActivityItem[] = []
   for (const need of myNeeds) {
@@ -177,44 +228,60 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow="Dashboard UMKM"
-        title={currentBusiness.name}
-        description={`Halo, ${currentAccount.fullName.split(' ')[0]}. Pantau kebutuhan, group order, dan persetujuan ${currentBusiness.name} di satu tempat.`}
-        actions={
-          <>
-            <Link
-              to="/app/procurement"
-              className={buttonClassName('secondary')}
-            >
-              <Bot className="size-4" aria-hidden="true" />
-              Jalankan AI Agent
-            </Link>
-            <Link to="/app/needs/new" className={buttonClassName('primary')}>
-              <Plus className="size-4" aria-hidden="true" />
-              Ajukan Kebutuhan
-            </Link>
-          </>
-        }
-      />
+      <header className="flex flex-col gap-6 border-b border-line pb-7 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="flex gap-[3px]" aria-hidden="true">
+              <span className="size-1.5 rounded-[1px] bg-brand" />
+              <span className="size-1.5 rounded-[1px] bg-pixel-3" />
+            </span>
+            <p className="text-xs font-bold tracking-[0.16em] text-brand uppercase">
+              Dashboard UMKM
+            </p>
+          </div>
+          <h1 className="mt-2 font-serif text-4xl leading-[1.02] tracking-[-0.01em] break-words text-ink sm:text-5xl">
+            {currentBusiness.name}
+          </h1>
+          <p className="mt-3 max-w-2xl text-base text-muted">
+            Halo, {currentAccount.fullName.split(' ')[0]}. Pantau kebutuhan,
+            group order, dan persetujuan {currentBusiness.name} di satu tempat.
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+          <Link
+            to="/app/procurement"
+            className={buttonClassName('secondary')}
+          >
+            <Bot className="size-4" aria-hidden="true" />
+            Jalankan AI Agent
+          </Link>
+          <Link to="/app/needs/new" className={buttonClassName('primary')}>
+            <Plus className="size-4" aria-hidden="true" />
+            Ajukan Kebutuhan
+          </Link>
+        </div>
+      </header>
 
       {pendingApprovals.length > 0 && (
         <section
           aria-labelledby="pending-approval-heading"
-          className="rounded-xl border border-amber-200 bg-amber-50 p-5"
+          className="rounded-2xl border border-amber-200 bg-amber-50/90 p-5 sm:p-6"
         >
-          <div className="flex items-start gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-800">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
               <Clock3 className="size-5" aria-hidden="true" />
             </span>
             <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-bold tracking-[0.14em] text-amber-800 uppercase">
+                Butuh keputusan
+              </p>
               <h2
                 id="pending-approval-heading"
-                className="text-base font-bold text-amber-950"
+                className="mt-1 font-serif text-2xl leading-tight text-amber-950"
               >
                 {pendingApprovals.length} draft menunggu persetujuan Anda
               </h2>
-              <p className="mt-1 text-sm text-amber-900">
+              <p className="mt-1.5 text-sm text-amber-900">
                 Periksa rincian dan berikan keputusan agar group order dapat
                 dilanjutkan.
               </p>
@@ -231,13 +298,13 @@ export default function DashboardPage() {
                   return (
                     <li
                       key={approval.id}
-                      className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-surface p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-3 rounded-xl border border-amber-200/80 bg-surface p-4 sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-ink">
                           {order.orderNumber} · {product?.name ?? 'Produk'}
                         </p>
-                        <p className="mt-0.5 text-xs text-muted">
+                        <p className="mt-1 text-xs text-muted tabular-nums">
                           {order.totalQuantity} {product?.unit ?? 'unit'} total
                           · Bagian Anda {formatRupiah(ownItem?.subtotal ?? 0)}{' '}
                           · Diajukan {formatDate(order.createdAt)}
@@ -259,52 +326,385 @@ export default function DashboardPage() {
         </section>
       )}
 
-      <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map((stat) => {
-          const Icon = stat.icon
-          return (
-            <div
-              key={stat.label}
-              className="rounded-xl border border-line bg-surface p-5"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <dt className="text-sm font-semibold text-muted">
-                  {stat.label}
-                </dt>
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-light text-brand-dark">
-                  <Icon className="size-5" aria-hidden="true" />
+      <section
+        aria-label="Ringkasan metrik"
+        className="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.15fr)]"
+      >
+        <div className="relative flex flex-col justify-between overflow-hidden rounded-2xl bg-forest p-5 text-white sm:p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 text-[11px] font-bold tracking-[0.14em] text-emerald-100/75 uppercase">
+                <span
+                  className="size-1.5 shrink-0 rounded-[1px] bg-[#86EFAC]"
+                  aria-hidden="true"
+                />
+                {featuredStat.label}
+              </p>
+              <p className="mt-4 flex items-end gap-2">
+                <span className="text-5xl leading-none font-extrabold tracking-tight text-white tabular-nums">
+                  {featuredStat.value}
                 </span>
-              </div>
-              <dd className="mt-3 text-3xl font-extrabold tracking-tight text-ink">
-                {stat.value}
-              </dd>
-              <dd className="mt-1 text-sm text-muted">{stat.description}</dd>
+                <span className="pb-1 text-sm font-medium text-emerald-100/70">
+                  kebutuhan
+                </span>
+              </p>
             </div>
-          )
-        })}
-      </dl>
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-[#86EFAC]">
+              <FeaturedStatIcon className="size-5" aria-hidden="true" />
+            </span>
+          </div>
+          <p className="mt-5 text-sm leading-relaxed text-emerald-50/80">
+            {featuredStat.description}
+          </p>
+        </div>
+
+        <dl className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+          {secondaryStats.map((stat) => {
+            const Icon = stat.icon
+            return (
+              <div
+                key={stat.label}
+                className="flex items-center gap-3.5 px-4 py-4 sm:px-5"
+              >
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-light text-brand-dark">
+                  <Icon className="size-4" aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <dt className="text-sm font-semibold text-ink">
+                    {stat.label}
+                  </dt>
+                  <dd className="mt-0.5 text-sm text-muted">
+                    {stat.description}
+                  </dd>
+                </div>
+                <dd className="shrink-0 text-2xl font-extrabold tracking-tight text-ink tabular-nums">
+                  {stat.value}
+                </dd>
+              </div>
+            )
+          })}
+        </dl>
+      </section>
+
+      <section
+        aria-labelledby="procurement-overview-heading"
+        className="overflow-hidden rounded-2xl border border-line bg-surface"
+      >
+        <div className="border-b border-line px-5 py-5 sm:px-6">
+          <h2
+            id="procurement-overview-heading"
+            className="font-serif text-2xl leading-tight text-ink"
+          >
+            Ringkasan pengadaan
+          </h2>
+          <p className="mt-1 max-w-2xl text-sm text-muted">
+            Group order yang sedang berjalan dan sebaran kebutuhan{' '}
+            {currentBusiness.name}.
+          </p>
+        </div>
+
+        <div className="grid xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+          <div className="min-w-0 p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-sm font-bold text-ink">
+                Group order aktif
+              </h3>
+              <span className="text-xs font-semibold text-muted tabular-nums">
+                {runningOrders.length} berjalan
+              </span>
+            </div>
+
+            {runningOrders.length > 0 ? (
+              <ul className="mt-4 space-y-3">
+                {runningOrders.map((order) => {
+                  const product = productOf(order.productId)
+                  const unit = product?.unit ?? 'unit'
+                  const approvedCount = order.approvals.filter(
+                    (approval) => approval.status === 'approved',
+                  ).length
+                  return (
+                    <li
+                      key={order.id}
+                      className="rounded-xl border border-line bg-canvas/70 p-4"
+                    >
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold tracking-wide text-muted tabular-nums">
+                            {order.orderNumber}
+                          </p>
+                          <p className="mt-0.5 font-semibold break-words text-ink">
+                            {product?.name ?? 'Produk'}
+                          </p>
+                          <p className="mt-0.5 text-xs text-muted">
+                            Supplier: {supplierName(order.supplierId)}
+                          </p>
+                        </div>
+                        <StatusBadge
+                          status={order.status}
+                          className="self-start"
+                        />
+                      </div>
+
+                      <dl className="mt-4 grid grid-cols-1 gap-3 border-y border-line py-3 sm:grid-cols-3">
+                        <div>
+                          <dt className="text-[11px] font-semibold tracking-wide text-muted uppercase">
+                            Total kebutuhan
+                          </dt>
+                          <dd className="mt-0.5 text-sm font-bold text-ink tabular-nums">
+                            {order.totalQuantity} {unit}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[11px] font-semibold tracking-wide text-muted uppercase">
+                            Nilai kolektif
+                          </dt>
+                          <dd className="mt-0.5 text-sm font-bold whitespace-nowrap text-ink tabular-nums">
+                            {formatRupiah(order.totalAmount)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[11px] font-semibold tracking-wide text-muted uppercase">
+                            Bagian Anda
+                          </dt>
+                          <dd className="mt-0.5 text-sm font-bold whitespace-nowrap text-brand-dark tabular-nums">
+                            {formatRupiah(ownShare(order))}
+                          </dd>
+                        </div>
+                      </dl>
+
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                        <p className="text-xs font-semibold text-ink">
+                          Persetujuan peserta
+                        </p>
+                        <p className="text-xs font-semibold text-muted tabular-nums">
+                          {approvedCount} dari {order.approvals.length}{' '}
+                          menyetujui
+                        </p>
+                      </div>
+                      <div
+                        className="mt-2 flex items-center gap-1.5"
+                        aria-hidden="true"
+                      >
+                        {order.approvals.map((approval) => (
+                          <span
+                            key={approval.id}
+                            className={`size-3.5 rounded-[1px] ${
+                              approval.status === 'approved'
+                                ? 'bg-brand'
+                                : approval.status === 'rejected'
+                                  ? 'bg-danger'
+                                  : 'bg-amber-300'
+                            }`}
+                          />
+                        ))}
+                      </div>
+
+                      <ul className="mt-3 space-y-2">
+                        {order.approvals.map((approval) => {
+                          const item = order.items.find(
+                            (entry) =>
+                              entry.businessId === approval.businessId,
+                          )
+                          const isOwn =
+                            approval.businessId === currentBusiness.id
+                          return (
+                            <li
+                              key={approval.id}
+                              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-xs"
+                            >
+                              <span className="min-w-0 font-semibold text-ink">
+                                <span className="break-words">
+                                  {businessName(approval.businessId)}
+                                </span>
+                                {isOwn && (
+                                  <span className="ml-1.5 text-[10px] font-bold tracking-[0.12em] text-brand uppercase">
+                                    Anda
+                                  </span>
+                                )}
+                              </span>
+                              <span className="flex shrink-0 items-center gap-2.5">
+                                {item && (
+                                  <span className="text-muted tabular-nums">
+                                    {item.quantity} {unit} ·{' '}
+                                    {formatRupiah(item.subtotal)}
+                                  </span>
+                                )}
+                                <StatusBadge status={approval.status} />
+                              </span>
+                            </li>
+                          )
+                        })}
+                      </ul>
+
+                      <div className="mt-3 flex justify-end border-t border-line pt-2.5">
+                        <Link
+                          to={`/app/group-orders/${order.id}`}
+                          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-brand transition-colors hover:bg-brand-light"
+                        >
+                          Buka group order
+                          <ArrowRight className="size-4" aria-hidden="true" />
+                        </Link>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : (
+              <div className="mt-4 flex items-start gap-3 rounded-xl border border-dashed border-line bg-canvas px-4 py-5">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-light text-brand-dark">
+                  <Users className="size-4" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-ink">
+                    Belum ada group order aktif
+                  </p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                    Jalankan AI Agent untuk mencocokkan kebutuhan aktif Anda
+                    dengan UMKM lain dan membuka pengadaan bersama.
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="min-w-0 border-t border-line p-5 sm:p-6 xl:border-t-0 xl:border-l">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-sm font-bold text-ink">Peta kebutuhan</h3>
+              <span className="text-xs font-semibold text-muted tabular-nums">
+                {myNeeds.length} pengajuan
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-muted">
+              Sebaran jumlah kebutuhan Anda menurut status dan produk.
+            </p>
+
+            {totalNeedsQuantity > 0 ? (
+              <>
+                <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+                    <span
+                      className="size-2 rounded-[1px] bg-brand"
+                      aria-hidden="true"
+                    />
+                    Aktif
+                    <span className="font-normal text-muted tabular-nums">
+                      {activeQuantity} unit
+                    </span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+                    <span
+                      className="size-2 rounded-[1px] bg-[#86EFAC]"
+                      aria-hidden="true"
+                    />
+                    Dalam draft
+                    <span className="font-normal text-muted tabular-nums">
+                      {draftedQuantity} unit
+                    </span>
+                  </span>
+                </div>
+                <div
+                  className="dash-bar mt-2.5 flex h-2.5 w-full overflow-hidden rounded-[2px] bg-canvas"
+                  aria-hidden="true"
+                >
+                  {activeQuantity > 0 && (
+                    <span
+                      className="h-full bg-brand"
+                      style={{
+                        width: `${(activeQuantity / totalNeedsQuantity) * 100}%`,
+                      }}
+                    />
+                  )}
+                  {draftedQuantity > 0 && (
+                    <span
+                      className="h-full bg-[#86EFAC]"
+                      style={{
+                        width: `${(draftedQuantity / totalNeedsQuantity) * 100}%`,
+                      }}
+                    />
+                  )}
+                </div>
+
+                {activeNeedBreakdown.length > 0 ? (
+                  <div className="mt-5">
+                    <p className="text-[11px] font-bold tracking-[0.14em] text-muted uppercase">
+                      Kebutuhan aktif per produk
+                    </p>
+                    <ul className="mt-3 space-y-3.5">
+                      {activeNeedBreakdown.map((group, index) => (
+                        <li key={group.productId}>
+                          <div className="flex items-baseline justify-between gap-3 text-xs">
+                            <span className="min-w-0 font-semibold text-ink">
+                              <span className="break-words">{group.name}</span>
+                              <span className="mt-0.5 block text-[11px] font-normal text-muted">
+                                {group.size} · {group.material}
+                              </span>
+                            </span>
+                            <span className="shrink-0 font-semibold whitespace-nowrap text-ink tabular-nums">
+                              {group.quantity} {group.unit}
+                            </span>
+                          </div>
+                          <div
+                            className="mt-1.5 h-2 w-full overflow-hidden rounded-[2px] bg-canvas"
+                            aria-hidden="true"
+                          >
+                            <div
+                              className="dash-bar h-full rounded-[2px] bg-brand"
+                              style={
+                                {
+                                  width: `${(group.quantity / maxActiveNeedQuantity) * 100}%`,
+                                  '--bar-order': index,
+                                } as CSSProperties
+                              }
+                            />
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : (
+                  <p className="mt-4 rounded-xl border border-dashed border-line bg-canvas px-4 py-3.5 text-xs text-muted">
+                    Semua kebutuhan sedang berada dalam draft group order.
+                  </p>
+                )}
+              </>
+            ) : (
+              <div className="mt-4 rounded-xl border border-dashed border-line bg-canvas px-4 py-6 text-center">
+                <p className="text-sm font-semibold text-ink">
+                  Belum ada data kebutuhan
+                </p>
+                <p className="mt-1 text-xs text-muted">
+                  Ajukan kebutuhan pertama untuk melihat sebarannya di sini.
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
         <div className="min-w-0 space-y-6">
           <section
             aria-labelledby="recent-needs-heading"
-            className="overflow-hidden rounded-xl border border-line bg-surface"
+            className="overflow-hidden rounded-2xl border border-line bg-surface"
           >
-            <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
-              <div>
+            <div className="flex flex-col gap-3 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+              <div className="min-w-0">
                 <h2
                   id="recent-needs-heading"
-                  className="text-base font-bold text-ink"
+                  className="font-serif text-2xl leading-tight text-ink"
                 >
                   Kebutuhan terbaru
                 </h2>
-                <p className="mt-0.5 text-sm text-muted">
+                <p className="mt-1 text-sm text-muted">
                   Kebutuhan yang diajukan untuk {currentBusiness.name}.
                 </p>
               </div>
               <Link
                 to="/app/needs/new"
-                className={buttonClassName('secondary', 'shrink-0')}
+                className={buttonClassName(
+                  'secondary',
+                  'shrink-0 self-start sm:self-auto',
+                )}
               >
                 <Plus className="size-4" aria-hidden="true" />
                 Tambah
@@ -318,13 +718,13 @@ export default function DashboardPage() {
                   return (
                     <li
                       key={need.id}
-                      className="flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-2.5 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"
                     >
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold text-ink">
                           {product?.name ?? 'Produk'}
                         </p>
-                        <p className="mt-0.5 text-xs text-muted">
+                        <p className="mt-0.5 text-xs text-muted tabular-nums">
                           {need.quantity} {need.specification.unit} ·{' '}
                           {need.specification.size} ·{' '}
                           {need.specification.material} ·{' '}
@@ -351,7 +751,7 @@ export default function DashboardPage() {
                 })}
               </ul>
             ) : (
-              <div className="p-5">
+              <div className="p-5 sm:p-6">
                 <EmptyState
                   icon={ClipboardList}
                   title="Belum ada kebutuhan"
@@ -372,23 +772,26 @@ export default function DashboardPage() {
 
           <section
             aria-labelledby="purchase-history-heading"
-            className="overflow-hidden rounded-xl border border-line bg-surface"
+            className="overflow-hidden rounded-2xl border border-line bg-surface"
           >
-            <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
-              <div>
+            <div className="flex flex-col gap-3 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+              <div className="min-w-0">
                 <h2
                   id="purchase-history-heading"
-                  className="text-base font-bold text-ink"
+                  className="font-serif text-2xl leading-tight text-ink"
                 >
                   Riwayat pembelian
                 </h2>
-                <p className="mt-0.5 text-sm text-muted">
+                <p className="mt-1 text-sm text-muted">
                   Group order yang sudah selesai dan tercatat.
                 </p>
               </div>
               <Link
                 to="/app/orders"
-                className={buttonClassName('secondary', 'shrink-0')}
+                className={buttonClassName(
+                  'secondary',
+                  'shrink-0 self-start sm:self-auto',
+                )}
               >
                 Semua riwayat
               </Link>
@@ -401,13 +804,13 @@ export default function DashboardPage() {
                   return (
                     <li
                       key={order.id}
-                      className="flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-2.5 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"
                     >
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold text-ink">
                           {order.orderNumber} · {product?.name ?? 'Produk'}
                         </p>
-                        <p className="mt-0.5 text-xs text-muted">
+                        <p className="mt-0.5 text-xs text-muted tabular-nums">
                           {formatDate(order.updatedAt)} · Bagian Anda{' '}
                           {formatRupiah(ownShare(order))} dari{' '}
                           {formatRupiah(order.totalAmount)}
@@ -428,7 +831,7 @@ export default function DashboardPage() {
                 })}
               </ul>
             ) : (
-              <div className="p-5">
+              <div className="p-5 sm:p-6">
                 <EmptyState
                   icon={ReceiptText}
                   title="Belum ada pembelian selesai"
@@ -450,36 +853,48 @@ export default function DashboardPage() {
 
         <section
           aria-labelledby="activity-heading"
-          className="h-fit overflow-hidden rounded-xl border border-line bg-surface"
+          className="h-fit overflow-hidden rounded-2xl border border-line bg-surface"
         >
-          <div className="border-b border-line px-5 py-4">
-            <h2 id="activity-heading" className="text-base font-bold text-ink">
+          <div className="border-b border-line px-5 py-4 sm:px-6">
+            <h2
+              id="activity-heading"
+              className="font-serif text-2xl leading-tight text-ink"
+            >
               Aktivitas terbaru
             </h2>
-            <p className="mt-0.5 text-sm text-muted">
+            <p className="mt-1 text-sm text-muted">
               Jejak kebutuhan, draft, dan keputusan peserta.
             </p>
           </div>
 
           {recentActivities.length > 0 ? (
-            <ol className="divide-y divide-line">
-              {recentActivities.map((activity) => {
+            <ol className="px-5 py-2 sm:px-6">
+              {recentActivities.map((activity, index) => {
                 const style = activityStyles[activity.kind]
                 const Icon = style.icon
                 return (
-                  <li key={activity.id} className="flex gap-3 px-5 py-3.5">
+                  <li
+                    key={activity.id}
+                    className="relative flex gap-3.5 py-3.5"
+                  >
+                    {index < recentActivities.length - 1 && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-12 -bottom-4 left-[17.5px] w-px bg-line"
+                      />
+                    )}
                     <span
-                      className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full ${style.className}`}
+                      className={`relative z-10 flex size-9 shrink-0 items-center justify-center rounded-lg ${style.className}`}
                     >
                       <Icon className="size-4" aria-hidden="true" />
                     </span>
-                    <div className="min-w-0">
+                    <div className="min-w-0 pt-0.5">
                       <p className="text-sm leading-relaxed text-ink">
                         {activity.label}
                       </p>
                       <time
                         dateTime={activity.date}
-                        className="mt-1 block text-xs text-muted"
+                        className="mt-1 block text-xs text-muted tabular-nums"
                       >
                         {formatDateTime(activity.date)}
                       </time>
@@ -489,7 +904,7 @@ export default function DashboardPage() {
               })}
             </ol>
           ) : (
-            <div className="p-5">
+            <div className="p-5 sm:p-6">
               <EmptyState
                 icon={Clock3}
                 title="Belum ada aktivitas"

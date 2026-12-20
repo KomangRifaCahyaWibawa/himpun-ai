@@ -10,12 +10,19 @@ import {
   ReceiptText,
   type LucideIcon,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { Link } from 'react-router'
 import { Brand } from '../../components/shared/Brand'
 import { StatusBadge } from '../../components/shared/StatusBadge'
 import { useApp } from '../../store/AppContext'
 import { formatRupiah, getInitials } from '../../utils/format'
+import { MobileNavSheet } from './MobileNavSheet'
 import { LetterWave } from './motion/LetterWave'
 import { PixelCloudCanvas } from './motion/PixelCloudCanvas'
 import { PixelDivider } from './motion/PixelDivider'
@@ -24,6 +31,7 @@ import { PriceOdometer } from './motion/PriceOdometer'
 import { ProcurementStory } from './motion/ProcurementStory'
 import { ScrollScrubText } from './motion/ScrollScrubText'
 import { SpecScrollStrip } from './motion/SpecScrollStrip'
+import { useReducedMotion } from './motion/useReducedMotion'
 import { scenario } from './scenario'
 
 const sectionLinks = [
@@ -129,8 +137,45 @@ function Eyebrow({
 
 export default function LandingPage() {
   const { currentAccount, currentBusiness } = useApp()
+  const reduced = useReducedMotion()
   const product = scenario.product
   const unit = product.unit
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const navTriggerRef = useRef<HTMLButtonElement>(null)
+  const wasMobileNavOpenRef = useRef(false)
+  const closeMobileNav = useCallback(() => setMobileNavOpen(false), [])
+  const toggleMobileNav = useCallback(
+    () => setMobileNavOpen((current) => !current),
+    [],
+  )
+  const scrollToTop = () => {
+    window.scrollTo({ top: 0, left: 0, behavior: reduced ? 'auto' : 'smooth' })
+  }
+
+  useEffect(() => {
+    if (wasMobileNavOpenRef.current && !mobileNavOpen) {
+      navTriggerRef.current?.focus({ preventScroll: true })
+    }
+    wasMobileNavOpenRef.current = mobileNavOpen
+  }, [mobileNavOpen])
+
+  const navigateToSection = useCallback(
+    (href: string) => {
+      setMobileNavOpen(false)
+      const target = document.querySelector<HTMLElement>(href)
+      if (!target) return
+      window.setTimeout(
+        () => {
+          target.scrollIntoView({
+            behavior: reduced ? 'auto' : 'smooth',
+            block: 'start',
+          })
+        },
+        reduced ? 0 : 70,
+      )
+    },
+    [reduced],
+  )
 
   return (
     <div className="min-h-dvh bg-canvas">
@@ -139,9 +184,13 @@ export default function LandingPage() {
       </a>
 
       {/* Floating Pill Navbar */}
-      <header className="fixed inset-x-0 top-3 z-40 px-3 sm:top-4 sm:px-6">
+      <header
+        className={`fixed inset-x-0 top-3 px-3 sm:top-4 sm:px-6 ${
+          mobileNavOpen ? 'z-50' : 'z-40'
+        }`}
+      >
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 rounded-full border border-line/80 bg-surface/90 px-2.5 shadow-[0_10px_30px_-18px_rgba(15,41,30,0.35)] backdrop-blur-md sm:h-16 sm:gap-3 sm:px-4">
-          <Brand to="/" />
+          <Brand to="/" onClick={scrollToTop} />
 
           <nav
             aria-label="Navigasi halaman"
@@ -158,7 +207,7 @@ export default function LandingPage() {
             ))}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {currentAccount ? (
               <Link
                 to="/app/dashboard"
@@ -174,7 +223,10 @@ export default function LandingPage() {
               </Link>
             ) : (
               <>
-                <Link to="/login" className={ghostNavLinkClassName}>
+                <Link
+                  to="/login"
+                  className={`${ghostNavLinkClassName} max-lg:hidden`}
+                >
                   Masuk
                 </Link>
                 <Link to="/register" className={primaryCtaClassName}>
@@ -183,9 +235,66 @@ export default function LandingPage() {
                 </Link>
               </>
             )}
+            <button
+              ref={navTriggerRef}
+              type="button"
+              onClick={toggleMobileNav}
+              aria-label={
+                mobileNavOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'
+              }
+              aria-expanded={mobileNavOpen}
+              aria-controls="mobile-nav-sheet"
+              className={`inline-flex size-11 shrink-0 items-center justify-center rounded-full border transition-colors duration-200 motion-reduce:transition-none lg:hidden ${
+                mobileNavOpen
+                  ? 'border-brand/30 bg-brand-light text-brand-dark'
+                  : 'border-line bg-surface text-brand hover:bg-cloud'
+              }`}
+            >
+              <span
+                className="relative flex size-[15px] items-center justify-center"
+                aria-hidden="true"
+              >
+                <span
+                  className={`grid grid-cols-2 gap-[3px] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                    mobileNavOpen
+                      ? '[transform:scale(0)]'
+                      : '[transform:scale(1)]'
+                  }`}
+                >
+                  {[0, 1, 2, 3].map((pixel) => (
+                    <span
+                      key={pixel}
+                      className="size-1.5 rounded-[1px] bg-current"
+                    />
+                  ))}
+                </span>
+                <span
+                  className={`absolute h-[2px] w-4 rounded-full bg-current transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                    mobileNavOpen
+                      ? '[transform:rotate(45deg)] opacity-100'
+                      : '[transform:rotate(0deg)] opacity-0'
+                  }`}
+                />
+                <span
+                  className={`absolute h-[2px] w-4 rounded-full bg-current transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                    mobileNavOpen
+                      ? '[transform:rotate(-45deg)] opacity-100'
+                      : '[transform:rotate(0deg)] opacity-0'
+                  }`}
+                />
+              </span>
+            </button>
           </div>
         </div>
       </header>
+
+      <MobileNavSheet
+        open={mobileNavOpen}
+        onClose={closeMobileNav}
+        onNavigate={navigateToSection}
+        items={sectionLinks}
+        isLoggedIn={Boolean(currentAccount)}
+      />
 
       <main id="konten-utama" tabIndex={-1} className="focus:outline-none">
         {/* Hero */}
@@ -818,7 +927,7 @@ export default function LandingPage() {
         <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-10 md:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,0.8fr)]">
             <div>
-              <Brand to="/" />
+              <Brand to="/" onClick={scrollToTop} />
               <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted">
                 Platform pengadaan kolektif untuk UMKM: gabungkan kebutuhan,
                 bandingkan harga supplier dengan AI Agent, dan setujui draft
