@@ -1,4 +1,3 @@
-import { Leaf } from 'lucide-react'
 import { Link } from 'react-router'
 
 interface BrandProps {
@@ -18,27 +17,31 @@ export function Brand({
       className={`inline-flex min-h-11 items-center gap-2.5 rounded-lg ${className}`}
     >
       <span
-        className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
-          inverted ? 'bg-brand-light text-brand-dark' : 'bg-brand text-white'
+        className={`flex size-8 shrink-0 items-center justify-center rounded-md ${
+          inverted ? 'bg-white/10' : 'bg-forest'
         }`}
       >
-        <Leaf className="size-5" strokeWidth={2.4} aria-hidden="true" />
+        <svg
+          viewBox="0 0 24 24"
+          className="size-5"
+          aria-hidden="true"
+          shapeRendering="crispEdges"
+        >
+          <rect x="3" y="3" width="5" height="5" fill="#BBF7D0" />
+          <rect x="3" y="9.5" width="5" height="5" fill="#86EFAC" />
+          <rect x="3" y="16" width="5" height="5" fill="#34D399" />
+          <rect x="9.5" y="9.5" width="5" height="5" fill="#DCFCE7" />
+          <rect x="16" y="3" width="5" height="5" fill="#86EFAC" />
+          <rect x="16" y="9.5" width="5" height="5" fill="#34D399" />
+          <rect x="16" y="16" width="5" height="5" fill="#059669" />
+        </svg>
       </span>
       <span
-        className={`text-lg font-extrabold tracking-tight whitespace-nowrap ${
+        className={`text-lg font-extrabold tracking-[-0.02em] whitespace-nowrap ${
           inverted ? 'text-white' : 'text-brand-dark'
         }`}
       >
-        BelanjaBareng
-      </span>
-      <span
-        className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold tracking-wider uppercase ${
-          inverted
-            ? 'bg-white/15 text-brand-light'
-            : 'bg-brand-light text-brand-dark'
-        }`}
-      >
-        AI
+        Himpun
       </span>
     </Link>
   )

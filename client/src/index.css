@@ -3,17 +3,24 @@
 @theme {
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system,
     "Segoe UI", sans-serif;
+  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
 
   --color-brand: #166534;
   --color-brand-dark: #14532d;
   --color-brand-light: #dcfce7;
   --color-brand-accent: #059669;
 
+  --color-forest: #0f291e;
   --color-canvas: #f8faf8;
+  --color-cloud: #f0fdf4;
   --color-surface: #ffffff;
   --color-ink: #1f2937;
   --color-muted: #6b7280;
   --color-line: #e5e7eb;
+
+  --color-pixel-2: #bbf7d0;
+  --color-pixel-3: #86efac;
+  --color-pixel-4: #34d399;
 
   --color-success: #16a34a;
   --color-warning: #d97706;
@@ -72,4 +79,250 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* === Himpun landing motion ============================================== */
+
+@keyframes letter-wave {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  38% {
+    transform: translateY(-0.15em);
+  }
+  68% {
+    transform: translateY(0.03em);
+  }
+}
+
+.letter-wave-char {
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .letter-wave-char {
+    animation: letter-wave 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: var(--letter-delay, 0ms);
+  }
+}
+
+@property --sweep {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+.sweep-heading {
+  --sweep: 1;
+  container-type: inline-size;
+  display: block;
+}
+
+.sweep-heading[data-sweep="armed"] {
+  --sweep: 0;
+}
+
+.sweep-heading[data-sweep="armed"] .sweep-text,
+.sweep-heading[data-sweep="running"] .sweep-text {
+  clip-path: inset(0 calc(100% - var(--sweep) * 100%) 0 0);
+}
+
+.sweep-heading[data-sweep="running"] {
+  --sweep: 1;
+  transition: --sweep 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sweep-heading .sweep-pixel {
+  position: absolute;
+  top: 0.2em;
+  left: 0;
+  width: 0.52em;
+  height: 0.52em;
+  background-color: var(--color-pixel-4);
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: center;
+}
+
+.sweep-heading[data-sweep="armed"] .sweep-pixel,
+.sweep-heading[data-sweep="running"] .sweep-pixel {
+  opacity: clamp(0, calc((1 - var(--sweep)) * 12), 1);
+  transform: translate3d(
+      calc(var(--sweep) * (100cqw - 0.52em)),
+      0,
+      0
+    )
+    scale(calc(1.25 - var(--sweep) * 0.75));
+}
+
+.scrub-unit {
+  --lit: clamp(
+    0,
+    calc((var(--p, 1) - var(--start, 0)) * var(--speed, 1)),
+    1
+  );
+  color: color-mix(
+    in srgb,
+    var(--color-muted) calc((1 - var(--lit)) * 100%),
+    var(--color-ink)
+  );
+}
+
+.scrub-keyword {
+  --lit: clamp(
+    0,
+    calc((var(--p, 1) - var(--start, 0)) * var(--speed, 1)),
+    1
+  );
+  position: relative;
+  display: inline-block;
+  color: color-mix(
+    in srgb,
+    var(--color-muted) calc((1 - var(--lit)) * 100%),
+    var(--color-brand)
+  );
+}
+
+.scrub-keyword::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0.03em;
+  height: 0.055em;
+  min-height: 2px;
+  background-color: var(--color-brand-accent);
+  transform: scaleX(var(--lit));
+  transform-origin: left center;
+}
+
+.odometer {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25em 0.65em;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.odometer-old {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  font-size: 0.46em;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.odometer-old .odometer-affix {
+  font-size: 0.78em;
+  opacity: 0.9;
+}
+
+.odometer-old-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 0.1em;
+  min-height: 1.5px;
+  background-color: currentColor;
+  transform: scaleX(1);
+  transform-origin: left center;
+}
+
+.odometer[data-odometer="armed"] .odometer-old-line {
+  transform: scaleX(0);
+  transition: none;
+}
+
+.odometer[data-odometer="running"] .odometer-old-line {
+  transform: scaleX(1);
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.25s;
+}
+
+.odometer-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.odometer-affix {
+  font-size: 0.46em;
+  font-weight: 700;
+  line-height: 1;
+  opacity: 0.65;
+}
+
+.odometer-digits {
+  display: inline-flex;
+  align-items: center;
+}
+
+.odometer-punct {
+  display: inline-block;
+  width: 0.28em;
+  text-align: center;
+}
+
+.odometer-col {
+  display: inline-flex;
+  width: 0.62em;
+  height: 1em;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.odometer-strip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateY(calc(var(--to, 0) * -1em));
+}
+
+.odometer-strip > span {
+  display: block;
+  width: 100%;
+  height: 1em;
+  line-height: 1em;
+  text-align: center;
+}
+
+.odometer[data-odometer="armed"] .odometer-strip {
+  transform: translateY(calc(var(--from, 0) * -1em));
+  transition: none;
+}
+
+.odometer[data-odometer="running"] .odometer-strip {
+  transform: translateY(calc(var(--to, 0) * -1em));
+  transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1)
+    var(--odometer-delay, 0ms);
+}
+
+@keyframes deck-shutter {
+  from {
+    clip-path: inset(100% 0 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .deck-panel-active {
+    animation: deck-shutter 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+.pixel-divider-tile {
+  transform: scale(
+    clamp(0, calc((var(--p, 1) - var(--d, 0)) * 4.5), 1)
+  );
+  transform-origin: center;
 }

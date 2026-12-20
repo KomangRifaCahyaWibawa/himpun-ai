@@ -108,7 +108,7 @@ export default function RegisterPage() {
           Daftar UMKM
         </p>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-ink">
-          Buat akun BelanjaBareng AI
+          Buat akun Himpun
         </h1>
         <p className="mt-2 text-base text-muted">
           Satu akun untuk mengajukan kebutuhan, menjalankan AI Agent, dan
