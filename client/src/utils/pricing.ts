@@ -56,7 +56,7 @@ export function getSupplierQuotes(
     } else if (minQuantity !== null && quantity < minQuantity) {
       note = `Minimum ${minQuantity} unit`
     } else if (maxQuantity !== null && quantity > maxQuantity) {
-      note = `Maksimum tier ${maxQuantity} unit`
+      note = 'Hubungi supplier'
     }
 
     return {

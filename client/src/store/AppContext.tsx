@@ -413,6 +413,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         (price) => price.productId === product.id,
       )
       let hint = 'Jumlah belum masuk rentang tier harga yang tersedia.'
+      let compareSummary = `Tidak ada harga yang berlaku untuk ${totalQuantity} ${product.unit}.`
       if (!productPrices.length) {
         hint = 'Data harga supplier untuk produk ini belum tersedia.'
       } else {
@@ -425,9 +426,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (totalQuantity < minAvailable) {
           hint = `Minimum pembelian saat ini ${minAvailable} ${product.unit}; tambah ${minAvailable - totalQuantity} ${product.unit} lagi atau ubah jumlah kebutuhan.`
         } else if (totalQuantity > maxAvailable) {
-          // shortcut: tier di atas 599 unit belum punya kebijakan harga;
-          // draft tidak dibuat sampai aturan tier lanjutan ditetapkan.
-          hint = `Tier harga yang tersedia maksimal ${maxAvailable} ${product.unit}; kurangi jumlah kebutuhan.`
+          hint = `Jumlah di atas tier harga yang tersedia (maksimal ${maxAvailable} ${product.unit}). Hubungi supplier untuk negosiasi harga langsung.`
+          compareSummary = `Tidak ada tier untuk ${totalQuantity} ${product.unit}; hubungi supplier untuk negosiasi langsung.`
         }
       }
 
@@ -441,7 +441,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           {
             tool: 'compare_supplier_prices',
             label: 'Membandingkan harga supplier',
-            summary: `Tidak ada harga yang berlaku untuk ${totalQuantity} ${product.unit}.`,
+            summary: compareSummary,
             status: 'failed',
           },
         ],

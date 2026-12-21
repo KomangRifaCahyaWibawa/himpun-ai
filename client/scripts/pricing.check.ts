@@ -65,13 +65,16 @@ assert.equal(quotes50[0]?.unitPrice, null)
 assert.equal(quotes50[0]?.note, 'Minimum 100 unit')
 assert.equal(quotes50[2]?.note, 'Minimum 200 unit')
 
-// Di atas tier tertinggi (599): tidak ada harga; draft tidak boleh dibuat.
+// Batas atas tier: 599 unit masih tier Rp800; 600 unit tidak punya harga.
+const quotes599 = getSupplierQuotes(seedData.supplierPrices, 'p1', suppliers, 599)
+assert.equal(getBestQuote(quotes599)?.unitPrice, 800)
+assert.equal(getBestQuote(quotes599)?.total, 479_200)
+
+// Di atas tier tertinggi (599): tidak ada harga; arahkan ke supplier, draft tidak dibuat.
 const quotes600 = getSupplierQuotes(seedData.supplierPrices, 'p1', suppliers, 600)
 assert.equal(getBestQuote(quotes600), undefined)
 assert.ok(quotes600.every((quote) => quote.unitPrice === null))
-assert.ok(
-  quotes600.every((quote) => quote.note === 'Maksimum tier 599 unit'),
-)
+assert.ok(quotes600.every((quote) => quote.note === 'Hubungi supplier'))
 
 // Untuk tutup gelas 500 unit: sup-1 Rp300 adalah yang termurah.
 const quotesLid = getSupplierQuotes(seedData.supplierPrices, 'p3', suppliers, 500)
