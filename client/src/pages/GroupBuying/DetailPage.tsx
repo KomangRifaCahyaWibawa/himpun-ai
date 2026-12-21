@@ -389,17 +389,23 @@ export default function GroupOrderDetailPage() {
         </div>
       )}
 
-      <header>
-        <p className="text-xs font-bold tracking-[0.14em] text-brand uppercase">
-          Workspace Group Order
-        </p>
-        <div className="mt-1.5 flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
+      <header className="border-b border-line pb-7">
+        <div className="flex items-center gap-2">
+          <span className="flex gap-[3px]" aria-hidden="true">
+            <span className="size-1.5 rounded-[1px] bg-brand" />
+            <span className="size-1.5 rounded-[1px] bg-pixel-3" />
+          </span>
+          <p className="text-xs font-bold tracking-[0.16em] text-brand uppercase">
+            Workspace Group Order
+          </p>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <h1 className="font-serif text-4xl leading-[1.02] tracking-[-0.01em] break-words text-ink sm:text-5xl">
             {order.orderNumber}
           </h1>
           <StatusBadge status={order.status} />
         </div>
-        <p className="mt-2 text-sm text-muted">
+        <p className="mt-3 text-sm text-muted">
           Dibuat {formatDateTime(order.createdAt)} · Terakhir diperbarui{' '}
           {formatDateTime(order.updatedAt)}
         </p>

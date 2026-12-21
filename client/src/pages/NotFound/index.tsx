@@ -13,10 +13,10 @@ export default function NotFoundPage() {
       className="flex min-h-dvh flex-col items-center justify-center bg-canvas px-4 py-12 text-center"
     >
       <Brand />
-      <p className="mt-8 text-6xl font-extrabold tracking-tight text-brand sm:text-7xl">
+      <p className="mt-8 font-serif text-7xl leading-none tracking-[-0.02em] text-brand sm:text-8xl">
         404
       </p>
-      <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
+      <h1 className="mt-4 font-serif text-4xl leading-[1.05] tracking-[-0.01em] text-ink sm:text-5xl">
         Halaman tidak ditemukan
       </h1>
       <p className="mt-3 max-w-md text-base text-muted">

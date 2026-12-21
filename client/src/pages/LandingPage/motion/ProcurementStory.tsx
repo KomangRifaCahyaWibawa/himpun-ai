@@ -442,7 +442,7 @@ function DesktopProcurementDeck() {
                     />
                     <span
                       className={`text-xs font-bold tracking-[0.16em] uppercase transition-colors duration-300 ${
-                        active ? 'text-brand' : 'text-muted/70'
+                        active ? 'text-brand' : 'text-muted'
                       }`}
                     >
                       Langkah {step.number}
@@ -467,9 +467,7 @@ function DesktopProcurementDeck() {
                     </h3>
                   </div>
                   <p
-                    className={`mt-3 max-w-md text-base leading-relaxed transition-colors duration-300 ${
-                      active ? 'text-muted' : 'text-muted/75'
-                    }`}
+                    className="mt-3 max-w-md text-base leading-relaxed text-muted"
                   >
                     {step.description}
                   </p>

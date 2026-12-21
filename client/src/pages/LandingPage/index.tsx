@@ -200,7 +200,7 @@ export default function LandingPage() {
               <a
                 key={link.href}
                 href={link.href}
-                className="rounded-full px-3.5 py-2 text-sm font-medium text-muted transition-colors hover:bg-cloud hover:text-brand-dark"
+                className="inline-flex min-h-11 items-center rounded-full px-3.5 text-sm font-medium text-muted transition-colors hover:bg-cloud hover:text-brand-dark"
               >
                 {link.label}
               </a>
@@ -344,7 +344,7 @@ export default function LandingPage() {
                   Sudah punya akun?{' '}
                   <Link
                     to="/login"
-                    className="font-semibold text-brand underline-offset-4 hover:underline"
+                    className="inline-flex min-h-11 items-center font-semibold text-brand underline-offset-4 hover:underline"
                   >
                     Masuk di sini
                   </Link>
