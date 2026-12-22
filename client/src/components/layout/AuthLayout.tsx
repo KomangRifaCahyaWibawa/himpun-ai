@@ -3,8 +3,8 @@ import type { CSSProperties, ReactNode } from 'react'
 import { Brand } from '../shared/Brand'
 
 const highlights = [
-  'Kebutuhan beberapa UMKM digabung otomatis oleh AI Agent berdasarkan spesifikasi yang sama.',
-  'Harga diambil dari data supplier—AI tidak mengarang harga atau nama supplier.',
+  'Kebutuhan beberapa UMKM digabung berdasarkan spesifikasi yang sama agar mencapai tier harga grosir.',
+  'Harga diambil dari data supplier di database—bukan angka karangan.',
   'Semua peserta harus setuju sebelum group order dapat difinalisasi.',
 ]
 
@@ -100,8 +100,8 @@ export function AuthLayout({ children }: { children: ReactNode }) {
             aria-hidden="true"
           />
           <p>
-            Mode demo: akun dan data tersimpan di browser Anda. Harga serta
-            persetujuan berasal dari data simulasi.
+            Akun dan sesi Anda diamankan oleh Supabase Auth. Data usaha,
+            kebutuhan, dan persetujuan tersimpan di database Supabase.
           </p>
         </div>
       </aside>
@@ -116,7 +116,8 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         </div>
         <div className="mx-auto w-full max-w-md">{children}</div>
         <p className="mx-auto mt-8 w-full max-w-md text-xs leading-relaxed text-muted lg:mt-10">
-          Dengan melanjutkan, Anda menggunakan data simulasi untuk demo produk.
+          Dengan melanjutkan, data akun dan aktivitas usaha Anda disimpan di
+          database Supabase.
         </p>
       </main>
     </div>

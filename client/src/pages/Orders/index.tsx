@@ -1,22 +1,52 @@
 import { ArrowRight, ReceiptText, Search, SearchX } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
 import { EmptyState } from '../../components/shared/EmptyState'
 import { PageHeader } from '../../components/shared/PageHeader'
+import { PageError, PageLoading } from '../../components/shared/PageState'
 import { StatusBadge } from '../../components/shared/StatusBadge'
 import { Button } from '../../components/ui/Button'
 import { buttonClassName } from '../../components/ui/buttonStyles'
+import { useApiData } from '../../hooks/useApiData'
+import { getErrorMessage } from '../../services/api'
+import { listGroupOrders } from '../../services/orders'
 import { useApp } from '../../store/AppContext'
 import type { GroupOrder } from '../../types'
 import { formatDate, formatRupiah } from '../../utils/format'
 
+function productNameOfOrder(order: GroupOrder): string {
+  return (
+    order.items.find((item) => item.productId === order.productId)
+      ?.productName ??
+    order.items[0]?.productName ??
+    'Produk'
+  )
+}
+
+function unitOfOrder(order: GroupOrder): string {
+  return (
+    order.items.find((item) => item.productId === order.productId)?.unit ??
+    order.items[0]?.unit ??
+    'unit'
+  )
+}
+
+function businessNameOf(fallback?: string | null): string {
+  return fallback || 'UMKM'
+}
+
 export default function OrdersPage() {
-  const { groupOrders, products, suppliers, businesses, currentBusiness } =
-    useApp()
+  const { currentBusiness } = useApp()
+  const loadOrders = useCallback(() => listGroupOrders(), [])
+  const {
+    data: groupOrders,
+    loading,
+    error,
+    reload,
+  } = useApiData<GroupOrder[]>(loadOrders, [])
   const [search, setSearch] = useState('')
 
-  if (!currentBusiness) return null
-  const businessId = currentBusiness.id
+  const businessId = currentBusiness?.id ?? ''
 
   const finalizedOrders = groupOrders
     .filter(
@@ -26,12 +56,6 @@ export default function OrdersPage() {
     )
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
 
-  const productOf = (id: string) =>
-    products.find((product) => product.id === id)
-  const supplierNameOf = (id: string) =>
-    suppliers.find((supplier) => supplier.id === id)?.name ?? 'Supplier'
-  const businessNameOf = (id: string) =>
-    businesses.find((business) => business.id === id)?.name ?? 'UMKM'
   const ownShareOf = (order: GroupOrder) =>
     order.items
       .filter((item) => item.businessId === businessId)
@@ -42,9 +66,9 @@ export default function OrdersPage() {
     if (!query) return true
     const haystack = [
       order.orderNumber,
-      productOf(order.productId)?.name ?? '',
-      supplierNameOf(order.supplierId),
-      ...order.items.map((item) => businessNameOf(item.businessId)),
+      productNameOfOrder(order),
+      order.supplier?.name ?? '',
+      ...order.items.map((item) => businessNameOf(item.businessName)),
     ]
       .join(' ')
       .toLowerCase()
@@ -67,7 +91,25 @@ export default function OrdersPage() {
         }
       />
 
-      {finalizedOrders.length === 0 ? (
+      {!currentBusiness ? (
+        <PageError
+          title="Data usaha belum tersedia"
+          message="Akun Anda belum terhubung dengan data usaha. Silakan keluar lalu masuk kembali, atau hubungi admin bila masalah berlanjut."
+        />
+      ) : loading ? (
+        <PageLoading label="Memuat riwayat pesanan..." />
+      ) : error ? (
+        <PageError
+          title="Gagal memuat riwayat pesanan"
+          message={getErrorMessage(
+            error,
+            'Riwayat pesanan tidak dapat dimuat. Silakan coba lagi.',
+          )}
+          onRetry={() => {
+            void reload()
+          }}
+        />
+      ) : finalizedOrders.length === 0 ? (
         <EmptyState
           icon={ReceiptText}
           title="Belum ada pesanan selesai"
@@ -188,13 +230,12 @@ export default function OrdersPage() {
                     </thead>
                     <tbody className="divide-y divide-line">
                       {filteredOrders.map((order) => {
-                        const product = productOf(order.productId)
-                        const unit = product?.unit ?? 'unit'
+                        const unit = unitOfOrder(order)
                         const ownItem = order.items.find(
                           (item) => item.businessId === businessId,
                         )
                         const participants = order.items.map((item) =>
-                          businessNameOf(item.businessId),
+                          businessNameOf(item.businessName),
                         )
                         return (
                           <tr key={order.id} className="align-top">
@@ -203,7 +244,7 @@ export default function OrdersPage() {
                                 {order.orderNumber}
                               </p>
                               <p className="mt-0.5 text-ink">
-                                {product?.name ?? 'Produk'}
+                                {productNameOfOrder(order)}
                               </p>
                               <p className="mt-0.5 text-xs text-muted">
                                 {order.totalQuantity} {unit} ·{' '}
@@ -220,7 +261,7 @@ export default function OrdersPage() {
                               />
                             </td>
                             <td className="px-4 py-4 text-ink">
-                              {supplierNameOf(order.supplierId)}
+                              {order.supplier?.name ?? 'Supplier'}
                             </td>
                             <td className="max-w-[210px] px-4 py-4">
                               <p className="font-semibold text-ink">
@@ -267,8 +308,7 @@ export default function OrdersPage() {
 
               <ul className="grid gap-4 xl:hidden">
                 {filteredOrders.map((order) => {
-                  const product = productOf(order.productId)
-                  const unit = product?.unit ?? 'unit'
+                  const unit = unitOfOrder(order)
                   const ownItem = order.items.find(
                     (item) => item.businessId === businessId,
                   )
@@ -282,10 +322,10 @@ export default function OrdersPage() {
                               {formatDate(order.updatedAt)}
                             </p>
                             <h2 className="mt-1 text-base font-bold text-ink">
-                              {product?.name ?? 'Produk'}
+                              {productNameOfOrder(order)}
                             </h2>
                             <p className="mt-0.5 text-sm text-muted">
-                              Supplier: {supplierNameOf(order.supplierId)}
+                              Supplier: {order.supplier?.name ?? 'Supplier'}
                             </p>
                           </div>
                           <StatusBadge
@@ -339,7 +379,7 @@ export default function OrdersPage() {
                                       : 'border-line bg-canvas text-ink'
                                   }`}
                                 >
-                                  {businessNameOf(item.businessId)}
+                                  {businessNameOf(item.businessName)}
                                   {isOwn && (
                                     <span className="text-[10px] font-bold tracking-wide uppercase">
                                       Anda

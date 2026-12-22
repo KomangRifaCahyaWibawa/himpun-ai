@@ -5,21 +5,32 @@ import {
   Check,
   CheckCircle2,
   CircleAlert,
+  LoaderCircle,
   Lock,
   SearchX,
   ShieldCheck,
   TriangleAlert,
   XCircle,
 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { EmptyState } from '../../components/shared/EmptyState'
+import { PageError, PageLoading } from '../../components/shared/PageState'
 import { StatusBadge } from '../../components/shared/StatusBadge'
 import { Button } from '../../components/ui/Button'
 import { buttonClassName } from '../../components/ui/buttonStyles'
 import { TextareaField } from '../../components/ui/FormFields'
 import { Modal } from '../../components/ui/Modal'
+import { useApiData } from '../../hooks/useApiData'
+import {
+  listApprovals,
+  respondToApproval,
+} from '../../services/approvals'
+import { ApiError, getErrorMessage } from '../../services/api'
+import { getGroupOrder } from '../../services/orders'
+import { getProduct } from '../../services/products'
 import { useApp } from '../../store/AppContext'
+import type { Approval, GroupOrder, ProductDetail } from '../../types'
 import { formatDateTime, formatRupiah } from '../../utils/format'
 
 type DecisionModal = 'approve' | 'reject'
@@ -29,41 +40,155 @@ interface Notice {
   text: string
 }
 
+interface ApprovalDetailData {
+  approval: Approval | null
+  order: GroupOrder | null
+  product: ProductDetail | null
+}
+
+const emptyDetail: ApprovalDetailData = {
+  approval: null,
+  order: null,
+  product: null,
+}
+
 const backLinkClassName =
   '-ml-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-muted transition-colors hover:bg-surface hover:text-brand-dark'
 
 export default function ApprovalDetailPage() {
   const { approvalId } = useParams()
+  const { currentBusiness, refreshPendingApprovals } = useApp()
+  const loadDetail = useCallback(async (): Promise<ApprovalDetailData> => {
+    if (!approvalId) {
+      throw new ApiError(
+        400,
+        'INVALID_APPROVAL_ID',
+        'ID persetujuan tidak valid.',
+      )
+    }
+    const approvals = await listApprovals()
+    const approval = approvals.find((item) => item.id === approvalId)
+    if (!approval) {
+      throw new ApiError(
+        404,
+        'APPROVAL_NOT_FOUND',
+        'Persetujuan tidak ditemukan.',
+      )
+    }
+    const order = await getGroupOrder(approval.groupOrderId)
+    let product: ProductDetail | null = null
+    if (order.productId) {
+      try {
+        product = await getProduct(order.productId)
+      } catch {
+        // Detail produk bersifat pelengkap; data utama persetujuan tetap tampil.
+        product = null
+      }
+    }
+    return { approval, order, product }
+  }, [approvalId])
   const {
-    groupOrders,
-    products,
-    suppliers,
-    businesses,
-    currentBusiness,
-    respondApproval,
-  } = useApp()
+    data,
+    loading,
+    error,
+    reload,
+  } = useApiData<ApprovalDetailData>(loadDetail, emptyDetail)
   const [modal, setModal] = useState<DecisionModal | null>(null)
   const [reason, setReason] = useState('')
   const [reasonError, setReasonError] = useState<string | undefined>(undefined)
   const [actionError, setActionError] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
-  const order = groupOrders.find((item) =>
-    item.approvals.some((approval) => approval.id === approvalId),
+  const backLink = (
+    <Link to="/app/approvals" className={backLinkClassName}>
+      <ArrowLeft className="size-4" aria-hidden="true" />
+      Kembali ke Persetujuan
+    </Link>
   )
-  const approval = order?.approvals.find((item) => item.id === approvalId)
 
+  if (loading) {
+    return (
+      <div className="space-y-5">
+        {backLink}
+        <PageLoading label="Memuat detail persetujuan..." />
+      </div>
+    )
+  }
+
+  if (error) {
+    const locked =
+      error instanceof ApiError &&
+      (error.status === 403 || error.code === 'FORBIDDEN')
+    const notFound =
+      error instanceof ApiError &&
+      (error.status === 404 ||
+        error.status === 400 ||
+        error.code === 'APPROVAL_NOT_FOUND')
+
+    if (locked) {
+      return (
+        <div className="space-y-5">
+          {backLink}
+          <EmptyState
+            icon={Lock}
+            title="Persetujuan ini milik UMKM lain"
+            description="Keputusan atas draft hanya dapat dilihat dan diberikan oleh UMKM yang bersangkutan."
+            action={
+              <Link to="/app/approvals" className={buttonClassName('primary')}>
+                Kembali ke Persetujuan
+              </Link>
+            }
+          />
+        </div>
+      )
+    }
+
+    if (notFound) {
+      return (
+        <div className="space-y-5">
+          {backLink}
+          <EmptyState
+            icon={SearchX}
+            title="Persetujuan tidak ditemukan"
+            description="Draft yang Anda cari tidak tersedia. Periksa kembali tautan atau pilih persetujuan lain dari daftar."
+            action={
+              <Link to="/app/approvals" className={buttonClassName('primary')}>
+                Lihat Daftar Persetujuan
+              </Link>
+            }
+          />
+        </div>
+      )
+    }
+
+    return (
+      <div className="space-y-5">
+        {backLink}
+        <PageError
+          title="Gagal memuat persetujuan"
+          message={getErrorMessage(
+            error,
+            'Detail persetujuan tidak dapat dimuat. Silakan coba lagi.',
+          )}
+          onRetry={() => {
+            void reload()
+          }}
+        />
+      </div>
+    )
+  }
+
+  const order = data.order
+  const approval = data.approval
   if (!order || !approval) {
     return (
       <div className="space-y-5">
-        <Link to="/app/approvals" className={backLinkClassName}>
-          <ArrowLeft className="size-4" aria-hidden="true" />
-          Kembali ke Persetujuan
-        </Link>
+        {backLink}
         <EmptyState
           icon={SearchX}
           title="Persetujuan tidak ditemukan"
-          description="Draft yang Anda cari tidak tersedia. Mungkin tautannya sudah berubah atau data demo telah direset."
+          description="Draft yang Anda cari tidak tersedia. Periksa kembali tautan atau pilih persetujuan lain dari daftar."
           action={
             <Link to="/app/approvals" className={buttonClassName('primary')}>
               Lihat Daftar Persetujuan
@@ -74,13 +199,22 @@ export default function ApprovalDetailPage() {
     )
   }
 
-  if (!currentBusiness || approval.businessId !== currentBusiness.id) {
+  if (!currentBusiness) {
     return (
       <div className="space-y-5">
-        <Link to="/app/approvals" className={backLinkClassName}>
-          <ArrowLeft className="size-4" aria-hidden="true" />
-          Kembali ke Persetujuan
-        </Link>
+        {backLink}
+        <PageError
+          title="Data usaha belum tersedia"
+          message="Akun Anda belum terhubung dengan data usaha. Silakan keluar lalu masuk kembali, atau hubungi admin bila masalah berlanjut."
+        />
+      </div>
+    )
+  }
+
+  if (approval.businessId !== currentBusiness.id) {
+    return (
+      <div className="space-y-5">
+        {backLink}
         <EmptyState
           icon={Lock}
           title="Persetujuan ini milik UMKM lain"
@@ -95,19 +229,43 @@ export default function ApprovalDetailPage() {
     )
   }
 
-  const activeOrder = order
-  const activeApproval = approval
-  const product = products.find((item) => item.id === activeOrder.productId)
-  const supplier = suppliers.find((item) => item.id === activeOrder.supplierId)
-  const unit = product?.unit ?? 'unit'
-  const businessName = (id: string) =>
-    businesses.find((business) => business.id === id)?.name ?? 'UMKM'
-  const ownerName = (id: string) =>
-    businesses.find((business) => business.id === id)?.ownerName
-  const ownItem = order.items.find(
-    (item) => item.businessId === currentBusiness.id,
-  )
+  const businessId = currentBusiness.id
+  const product = data.product
+  const productName =
+    product?.name ??
+    order.items.find((item) => item.productId === order.productId)
+      ?.productName ??
+    order.items[0]?.productName ??
+    'Produk'
+  const unit =
+    product?.unit ??
+    order.items.find((item) => item.productId === order.productId)?.unit ??
+    order.items[0]?.unit ??
+    'unit'
+  const supplierName = order.supplier?.name ?? 'Supplier'
+  const supplierDescription = order.supplier?.description ?? null
+  const productSpecs = product
+    ? [
+        product.category,
+        product.size,
+        product.material,
+        `satuan ${product.unit}`,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : 'Detail produk tidak tersedia'
+  const businessName = (id: string, fallback?: string | null) =>
+    fallback ||
+    order.items.find((item) => item.businessId === id)?.businessName ||
+    order.approvals.find((item) => item.businessId === id)?.businessName ||
+    'UMKM'
+  const ownItem = order.items.find((item) => item.businessId === businessId)
   const ownShare = ownItem?.subtotal ?? 0
+  const unitPrice =
+    ownItem?.unitPrice ??
+    order.items.find((item) => item.productId === order.productId)?.unitPrice ??
+    order.items[0]?.unitPrice ??
+    0
   const approvedCount = order.approvals.filter(
     (item) => item.status === 'approved',
   ).length
@@ -122,64 +280,87 @@ export default function ApprovalDetailPage() {
   )
 
   function closeModal() {
+    if (submitting) return
     setModal(null)
     setActionError(null)
     setReasonError(undefined)
   }
 
   function openApprove() {
+    if (submitting) return
     setActionError(null)
     setModal('approve')
   }
 
   function openReject() {
+    if (submitting) return
     setReason('')
     setReasonError(undefined)
     setActionError(null)
     setModal('reject')
   }
 
-  function submitApprove() {
-    const result = respondApproval(activeApproval.id, 'approved')
-    if (!result.ok) {
-      setActionError(result.error)
-      return
+  async function submitDecision(decision: 'approved' | 'rejected') {
+    if (!order || !approval || submitting) return
+    let rejectionReason = ''
+    if (decision === 'rejected') {
+      rejectionReason = reason.trim()
+      if (!rejectionReason) {
+        setReasonError('Alasan penolakan wajib diisi.')
+        document.getElementById('reject-reason')?.focus()
+        return
+      }
+      if (rejectionReason.length > 500) {
+        setReasonError('Alasan penolakan maksimal 500 karakter.')
+        document.getElementById('reject-reason')?.focus()
+        return
+      }
     }
-    setModal(null)
-    setActionError(null)
-    setNotice({
-      kind: 'approved',
-      text: allOthersApproved
-        ? `Anda menyetujui ${activeOrder.orderNumber}. Semua peserta sudah setuju—group order siap difinalisasi.`
-        : `Anda menyetujui ${activeOrder.orderNumber}. Masih menunggu peserta lain sebelum dapat difinalisasi.`,
-    })
-  }
 
-  function submitReject() {
-    const trimmed = reason.trim()
-    if (!trimmed) {
-      setReasonError('Alasan penolakan wajib diisi.')
-      document.getElementById('reject-reason')?.focus()
-      return
-    }
-    if (trimmed.length > 500) {
-      setReasonError('Alasan penolakan maksimal 500 karakter.')
-      document.getElementById('reject-reason')?.focus()
-      return
-    }
-    const result = respondApproval(activeApproval.id, 'rejected', trimmed)
-    if (!result.ok) {
-      setActionError(result.error)
-      return
-    }
-    setModal(null)
+    setSubmitting(true)
     setActionError(null)
-    setReasonError(undefined)
-    setReason('')
-    setNotice({
-      kind: 'rejected',
-      text: `Anda menolak ${activeOrder.orderNumber}. Group order berstatus Perlu Revisi dan tidak dapat difinalisasi.`,
-    })
+    try {
+      const result = await respondToApproval(
+        approval.id,
+        decision === 'approved'
+          ? { decision: 'approved' }
+          : { decision: 'rejected', rejectionReason },
+      )
+      setModal(null)
+      setActionError(null)
+      setReasonError(undefined)
+      setReason('')
+      if (decision === 'approved') {
+        setNotice({
+          kind: 'approved',
+          text:
+            result.groupOrderStatus === 'approved'
+              ? `Anda menyetujui ${order.orderNumber}. Semua peserta sudah setuju—group order siap difinalisasi.`
+              : `Anda menyetujui ${order.orderNumber}. Masih menunggu peserta lain sebelum dapat difinalisasi.`,
+        })
+      } else {
+        setNotice({
+          kind: 'rejected',
+          text: `Anda menolak ${order.orderNumber}. Group order berstatus ${
+            result.groupOrderStatus === 'needs_revision'
+              ? 'Perlu Revisi'
+              : 'Ditolak'
+          } dan tidak dapat difinalisasi.`,
+        })
+      }
+      await Promise.all([reload(), refreshPendingApprovals()])
+    } catch (caught) {
+      setActionError(
+        getErrorMessage(
+          caught,
+          decision === 'approved'
+            ? 'Persetujuan gagal disimpan. Silakan coba lagi.'
+            : 'Penolakan gagal disimpan. Silakan coba lagi.',
+        ),
+      )
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const shareBox = (
@@ -231,7 +412,9 @@ export default function ApprovalDetailPage() {
           menyetujui
           {pendingOthers.length > 0
             ? ` · Menunggu keputusan ${pendingOthers
-                .map((item) => businessName(item.businessId))
+                .map((item) =>
+                  businessName(item.businessId, item.businessName),
+                )
                 .join(', ')}.`
             : '.'}
         </p>
@@ -268,7 +451,9 @@ export default function ApprovalDetailPage() {
         <p className="mt-1 text-sm leading-relaxed text-muted">
           {pendingOthers.length > 0
             ? `Draft masih menunggu persetujuan ${pendingOthers.length} peserta lain: ${pendingOthers
-                .map((item) => businessName(item.businessId))
+                .map((item) =>
+                  businessName(item.businessId, item.businessName),
+                )
                 .join(', ')}.`
             : 'Draft masih menunggu persetujuan peserta lain.'}
         </p>
@@ -362,7 +547,7 @@ export default function ApprovalDetailPage() {
         </h2>
         <p className="mt-1 text-sm leading-relaxed text-red-800">
           {ownRejected
-            ? 'Group order tidak dapat difinalisasi. Ajukan kebutuhan baru agar AI Agent dapat menyusun draft berikutnya.'
+            ? 'Group order tidak dapat difinalisasi. Ajukan kebutuhan baru untuk pembelian berikutnya.'
             : 'Peserta lain menolak draft ini, sehingga keputusan Anda tidak lagi menentukan kelanjutan pesanan. Tinjau alasannya di daftar peserta.'}
         </p>
 
@@ -380,7 +565,8 @@ export default function ApprovalDetailPage() {
                 className="rounded-lg border border-red-200 bg-surface p-3"
               >
                 <p className="text-xs font-bold text-ink">
-                  Ditolak oleh {businessName(item.businessId)}
+                  Ditolak oleh{' '}
+                  {businessName(item.businessId, item.businessName)}
                 </p>
                 <p className="mt-1 text-sm leading-relaxed text-red-700">
                   {item.rejectionReason ?? 'Tanpa alasan tercatat.'}
@@ -392,7 +578,11 @@ export default function ApprovalDetailPage() {
 
         <div className="mt-4 flex flex-col gap-2.5">
           <Link
-            to={`/app/needs/new?product=${order.productId}`}
+            to={
+              order.productId
+                ? `/app/needs/new?product=${order.productId}`
+                : '/app/needs/new'
+            }
             className={buttonClassName('primary', 'w-full')}
           >
             Ajukan Kebutuhan Baru
@@ -434,10 +624,7 @@ export default function ApprovalDetailPage() {
 
   return (
     <div className="space-y-5">
-      <Link to="/app/approvals" className={backLinkClassName}>
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        Kembali ke Persetujuan
-      </Link>
+      {backLink}
 
       {notice && (
         <div
@@ -505,28 +692,26 @@ export default function ApprovalDetailPage() {
             </div>
 
             <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center">
-              {product && (
+              {product?.imageUrl ? (
                 <img
                   src={product.imageUrl}
                   alt=""
                   className="h-20 w-28 shrink-0 rounded-lg border border-line bg-canvas object-cover"
                 />
+              ) : (
+                <div className="flex h-20 w-28 shrink-0 items-center justify-center rounded-lg border border-line bg-canvas text-[11px] font-medium text-muted">
+                  Tanpa gambar
+                </div>
               )}
               <div className="min-w-0">
-                <p className="text-lg font-bold text-ink">
-                  {product?.name ?? 'Produk'}
-                </p>
-                <p className="mt-0.5 text-sm text-muted">
-                  {product
-                    ? `${product.category} · ${product.size} · ${product.material} · satuan ${product.unit}`
-                    : 'Detail produk tidak tersedia'}
-                </p>
+                <p className="text-lg font-bold text-ink">{productName}</p>
+                <p className="mt-0.5 text-sm text-muted">{productSpecs}</p>
                 <p className="mt-1 text-sm leading-relaxed text-muted">
                   Supplier:{' '}
                   <span className="font-semibold text-ink">
-                    {supplier?.name ?? 'Supplier'}
+                    {supplierName}
                   </span>
-                  {supplier?.description ? ` — ${supplier.description}` : ''}
+                  {supplierDescription ? ` — ${supplierDescription}` : ''}
                 </p>
               </div>
             </div>
@@ -541,7 +726,7 @@ export default function ApprovalDetailPage() {
               <div>
                 <dt className="text-xs text-muted">Harga per unit</dt>
                 <dd className="mt-1 text-base font-extrabold text-ink">
-                  {formatRupiah(ownItem?.unitPrice ?? order.items[0]?.unitPrice ?? 0)}
+                  {formatRupiah(unitPrice)}
                 </dd>
               </div>
               <div>
@@ -619,7 +804,7 @@ export default function ApprovalDetailPage() {
                 </thead>
                 <tbody className="divide-y divide-line">
                   {order.items.map((item) => {
-                    const isOwn = item.businessId === currentBusiness.id
+                    const isOwn = item.businessId === businessId
                     return (
                       <tr
                         key={item.businessId}
@@ -629,7 +814,7 @@ export default function ApprovalDetailPage() {
                           scope="row"
                           className="px-5 py-3.5 text-left font-semibold text-ink sm:px-6"
                         >
-                          {businessName(item.businessId)}
+                          {businessName(item.businessId, item.businessName)}
                           {isOwn && (
                             <span className="ml-2 inline-flex rounded-full bg-brand-light px-2 py-0.5 text-[11px] font-bold text-brand-dark">
                               Anda
@@ -695,7 +880,6 @@ export default function ApprovalDetailPage() {
             <ul className="divide-y divide-line">
               {order.approvals.map((item) => {
                 const isOwn = item.id === approval.id
-                const owner = ownerName(item.businessId)
                 return (
                   <li
                     key={item.id}
@@ -703,7 +887,7 @@ export default function ApprovalDetailPage() {
                   >
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-ink">
-                        {businessName(item.businessId)}
+                        {businessName(item.businessId, item.businessName)}
                         {isOwn && (
                           <span className="ml-2 inline-flex rounded-full bg-brand-light px-2 py-0.5 text-[11px] font-bold text-brand-dark">
                             Anda
@@ -711,7 +895,6 @@ export default function ApprovalDetailPage() {
                         )}
                       </p>
                       <p className="mt-0.5 text-xs text-muted">
-                        {owner ? `Pemilik: ${owner} · ` : ''}
                         {item.status === 'pending'
                           ? `Draft dikirim ${formatDateTime(item.createdAt)}`
                           : item.respondedAt
@@ -749,15 +932,16 @@ export default function ApprovalDetailPage() {
               Rekomendasi pengadaan
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-ink">
-              {order.recommendation}
+              {order.recommendation ??
+                'Belum ada rekomendasi untuk group order ini.'}
             </p>
             <p className="mt-3 flex items-start gap-2 text-xs text-muted">
               <ShieldCheck
                 className="mt-0.5 size-4 shrink-0 text-brand"
                 aria-hidden="true"
               />
-              Rekomendasi disusun dari perbandingan harga tier supplier pada
-              data demo.
+              Rekomendasi disusun backend dari perbandingan harga tier supplier
+              di database.
             </p>
           </section>
         </div>
@@ -770,12 +954,28 @@ export default function ApprovalDetailPage() {
         description={`Persetujuan dicatat atas nama ${currentBusiness.name} dan tidak dapat diubah setelah disimpan.`}
         footer={
           <>
-            <Button variant="secondary" onClick={closeModal}>
+            <Button
+              variant="secondary"
+              onClick={closeModal}
+              disabled={submitting}
+            >
               Batal
             </Button>
-            <Button onClick={submitApprove}>
-              <Check className="size-4" aria-hidden="true" />
-              Ya, Setujui Draft
+            <Button
+              onClick={() => {
+                void submitDecision('approved')
+              }}
+              disabled={submitting}
+            >
+              {submitting ? (
+                <LoaderCircle
+                  className="size-4 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Check className="size-4" aria-hidden="true" />
+              )}
+              {submitting ? 'Menyimpan...' : 'Ya, Setujui Draft'}
             </Button>
           </>
         }
@@ -785,7 +985,7 @@ export default function ApprovalDetailPage() {
             <div>
               <dt className="text-xs text-muted">Produk</dt>
               <dd className="mt-0.5 text-sm font-semibold text-ink">
-                {product?.name ?? 'Produk'}
+                {productName}
               </dd>
               {ownItem && (
                 <dd className="mt-0.5 text-xs text-muted">
@@ -796,7 +996,7 @@ export default function ApprovalDetailPage() {
             <div>
               <dt className="text-xs text-muted">Supplier</dt>
               <dd className="mt-0.5 text-sm font-semibold text-ink">
-                {supplier?.name ?? 'Supplier'}
+                {supplierName}
               </dd>
             </div>
             <div>
@@ -851,12 +1051,29 @@ export default function ApprovalDetailPage() {
         description="Group order akan berstatus Perlu Revisi dan tidak dapat difinalisasi."
         footer={
           <>
-            <Button variant="secondary" onClick={closeModal}>
+            <Button
+              variant="secondary"
+              onClick={closeModal}
+              disabled={submitting}
+            >
               Batal
             </Button>
-            <Button variant="danger-solid" onClick={submitReject}>
-              <XCircle className="size-4" aria-hidden="true" />
-              Tolak Draft
+            <Button
+              variant="danger-solid"
+              onClick={() => {
+                void submitDecision('rejected')
+              }}
+              disabled={submitting}
+            >
+              {submitting ? (
+                <LoaderCircle
+                  className="size-4 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <XCircle className="size-4" aria-hidden="true" />
+              )}
+              {submitting ? 'Menyimpan...' : 'Tolak Draft'}
             </Button>
           </>
         }
@@ -873,6 +1090,7 @@ export default function ApprovalDetailPage() {
             value={reason}
             rows={4}
             maxLength={500}
+            disabled={submitting}
             placeholder="Contoh: Jumlah kebutuhan saya berubah, mohon ajukan draft baru."
             hint={`${reason.length}/500 karakter.`}
             error={reasonError}

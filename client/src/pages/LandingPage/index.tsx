@@ -136,7 +136,7 @@ function Eyebrow({
 }
 
 export default function LandingPage() {
-  const { currentAccount, currentBusiness } = useApp()
+  const { profile, currentBusiness } = useApp()
   const reduced = useReducedMotion()
   const product = scenario.product
   const unit = product.unit
@@ -208,7 +208,7 @@ export default function LandingPage() {
           </nav>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            {currentAccount ? (
+            {profile ? (
               <Link
                 to="/app/dashboard"
                 className={primaryCtaClassName}
@@ -293,7 +293,7 @@ export default function LandingPage() {
         onClose={closeMobileNav}
         onNavigate={navigateToSection}
         items={sectionLinks}
-        isLoggedIn={Boolean(currentAccount)}
+        isLoggedIn={Boolean(profile)}
       />
 
       <main id="konten-utama" tabIndex={-1} className="focus:outline-none">
@@ -322,7 +322,7 @@ export default function LandingPage() {
               </p>
 
               <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-                {currentAccount ? (
+                {profile ? (
                   <Link to="/app/dashboard" className={primaryCtaClassName}>
                     Buka Dashboard
                     <ArrowRight className="size-4" aria-hidden="true" />
@@ -339,7 +339,7 @@ export default function LandingPage() {
                 </a>
               </div>
 
-              {!currentAccount && (
+              {!profile && (
                 <p className="mt-4 text-sm text-muted">
                   Sudah punya akun?{' '}
                   <Link
@@ -792,10 +792,10 @@ export default function LandingPage() {
                 </li>
               </ul>
               <Link
-                to={currentAccount ? '/app/procurement' : '/register'}
+                to={profile ? '/app/procurement' : '/register'}
                 className={`${lightButtonOnDarkClassName} mt-8`}
               >
-                {currentAccount ? 'Buka AI Procurement' : 'Coba AI Agent'}
+                {profile ? 'Buka AI Procurement' : 'Coba AI Agent'}
                 <ArrowRight className="size-4" aria-hidden="true" />
               </Link>
             </div>
@@ -897,7 +897,7 @@ export default function LandingPage() {
                 memutuskan.
               </p>
               <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-                {currentAccount ? (
+                {profile ? (
                   <Link to="/app/dashboard" className={primaryCtaClassName}>
                     Buka Dashboard
                     <ArrowRight className="size-4" aria-hidden="true" />
@@ -915,8 +915,8 @@ export default function LandingPage() {
                 )}
               </div>
               <p className="mt-4 text-xs leading-relaxed text-muted">
-                Mode demo: akun, data supplier, harga, dan status transaksi
-                merupakan simulasi yang tersimpan di browser Anda.
+                Akun dan data usaha Anda tersimpan di database Supabase.
+                Ilustrasi alur AI Agent di halaman ini adalah simulasi.
               </p>
             </div>
           </div>
@@ -958,7 +958,7 @@ export default function LandingPage() {
                 Akun
               </p>
               <ul className="mt-4 space-y-2.5 text-sm">
-                {currentAccount ? (
+                {profile ? (
                   <li>
                     <Link
                       to="/app/dashboard"
@@ -1002,7 +1002,8 @@ export default function LandingPage() {
           <div className="mt-10 flex flex-col gap-2 border-t border-line pt-6 text-xs leading-relaxed text-muted sm:flex-row sm:items-center sm:justify-between">
             <p>© 2026 Himpun. Prototype MVP untuk UMKM.</p>
             <p>
-              Seluruh harga, supplier, dan status pada demo adalah data simulasi.
+              Ilustrasi harga, supplier, dan status di halaman ini adalah
+              simulasi.
             </p>
           </div>
         </div>

@@ -37,7 +37,9 @@ const statusConfig: Record<
   finalized: { label: 'Selesai', tone: 'brand', icon: BadgeCheck },
   draft: { label: 'Draft', tone: 'neutral', icon: FileText },
   open: { label: 'Aktif', tone: 'brand', icon: CircleDot },
+  matched: { label: 'Terhubung', tone: 'brand', icon: CircleDot },
   drafted: { label: 'Dalam Draft', tone: 'neutral', icon: FileText },
+  cancelled: { label: 'Dibatalkan', tone: 'neutral', icon: XCircle },
 }
 
 const toneClassNames: Record<BadgeTone, string> = {

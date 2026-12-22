@@ -12,13 +12,18 @@ import {
   XCircle,
   type LucideIcon,
 } from 'lucide-react'
-import type { CSSProperties } from 'react'
+import { useCallback, type CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { EmptyState } from '../../components/shared/EmptyState'
+import { PageError, PageLoading } from '../../components/shared/PageState'
 import { StatusBadge } from '../../components/shared/StatusBadge'
 import { buttonClassName } from '../../components/ui/buttonStyles'
+import { useApiData } from '../../hooks/useApiData'
+import { getErrorMessage } from '../../services/api'
+import { listNeeds } from '../../services/needs'
+import { listGroupOrders } from '../../services/orders'
 import { useApp } from '../../store/AppContext'
-import type { GroupOrder } from '../../types'
+import type { GroupOrder, Need } from '../../types'
 import {
   formatDate,
   formatDateTime,
@@ -34,6 +39,13 @@ interface ActivityItem {
   label: string
 }
 
+interface DashboardData {
+  needs: Need[]
+  groupOrders: GroupOrder[]
+}
+
+const emptyData: DashboardData = { needs: [], groupOrders: [] }
+
 const activityStyles: Record<
   ActivityKind,
   { icon: LucideIcon; className: string }
@@ -48,36 +60,139 @@ const activityStyles: Record<
   finalized: { icon: ShieldCheck, className: 'bg-forest text-[#86EFAC]' },
 }
 
+function productNameOfOrder(order: GroupOrder): string {
+  return (
+    order.items.find((item) => item.productId === order.productId)
+      ?.productName ??
+    order.items[0]?.productName ??
+    'Produk'
+  )
+}
+
+function unitOfOrder(order: GroupOrder): string {
+  return (
+    order.items.find((item) => item.productId === order.productId)?.unit ??
+    order.items[0]?.unit ??
+    'unit'
+  )
+}
+
+function businessNameOfOrder(
+  order: GroupOrder,
+  businessId: string,
+  fallback?: string | null,
+): string {
+  return (
+    fallback ||
+    order.items.find((item) => item.businessId === businessId)?.businessName ||
+    order.approvals.find((approval) => approval.businessId === businessId)
+      ?.businessName ||
+    'UMKM'
+  )
+}
+
 export default function DashboardPage() {
+  const { profile, currentBusiness } = useApp()
+  const loadData = useCallback(async () => {
+    const [needs, groupOrders] = await Promise.all([
+      listNeeds(),
+      listGroupOrders(),
+    ])
+    return { needs, groupOrders }
+  }, [])
   const {
-    currentAccount,
-    currentBusiness,
-    businesses,
-    products,
-    suppliers,
-    needs,
-    groupOrders,
-    pendingApprovals,
-  } = useApp()
+    data,
+    loading,
+    error,
+    reload,
+  } = useApiData<DashboardData>(loadData, emptyData)
 
-  if (!currentBusiness || !currentAccount) return null
+  if (!currentBusiness) {
+    return (
+      <div className="space-y-6">
+        <PageError
+          title="Data usaha belum tersedia"
+          message="Akun Anda belum terhubung dengan data usaha. Silakan keluar lalu masuk kembali, atau hubungi admin bila masalah berlanjut."
+        />
+      </div>
+    )
+  }
 
-  const productOf = (productId: string) =>
-    products.find((product) => product.id === productId)
-  const businessName = (businessId: string) =>
-    businesses.find((business) => business.id === businessId)?.name ?? 'UMKM'
-  const supplierName = (supplierId: string) =>
-    suppliers.find((supplier) => supplier.id === supplierId)?.name ??
-    'Supplier'
+  const header = (
+    <header className="flex flex-col gap-6 border-b border-line pb-7 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0">
+        <div className="flex items-center gap-2">
+          <span className="flex gap-[3px]" aria-hidden="true">
+            <span className="size-1.5 rounded-[1px] bg-brand" />
+            <span className="size-1.5 rounded-[1px] bg-pixel-3" />
+          </span>
+          <p className="text-xs font-bold tracking-[0.16em] text-brand uppercase">
+            Dashboard UMKM
+          </p>
+        </div>
+        <h1 className="mt-2 font-serif text-4xl leading-[1.02] tracking-[-0.01em] break-words text-ink sm:text-5xl">
+          {currentBusiness.name}
+        </h1>
+        <p className="mt-3 max-w-2xl text-base text-muted">
+          Halo, {profile?.fullName.split(' ')[0] ?? 'Pengguna'}. Pantau
+          kebutuhan, group order, dan persetujuan {currentBusiness.name} di satu
+          tempat.
+        </p>
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+        <Link to="/app/procurement" className={buttonClassName('secondary')}>
+          <Bot className="size-4" aria-hidden="true" />
+          AI Procurement
+        </Link>
+        <Link to="/app/needs/new" className={buttonClassName('primary')}>
+          <Plus className="size-4" aria-hidden="true" />
+          Ajukan Kebutuhan
+        </Link>
+      </div>
+    </header>
+  )
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        {header}
+        <PageLoading label="Memuat data dashboard..." />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="space-y-6">
+        {header}
+        <PageError
+          title="Gagal memuat data dashboard"
+          message={getErrorMessage(
+            error,
+            'Data kebutuhan dan group order tidak dapat dimuat. Silakan coba lagi.',
+          )}
+          onRetry={() => {
+            void reload()
+          }}
+        />
+      </div>
+    )
+  }
+
+  const { needs, groupOrders } = data
+  const businessId = currentBusiness.id
+
   const ownShare = (order: GroupOrder) =>
     order.items
-      .filter((item) => item.businessId === currentBusiness.id)
+      .filter((item) => item.businessId === businessId)
       .reduce((sum, item) => sum + item.subtotal, 0)
 
   const myNeeds = needs
-    .filter((need) => need.businessId === currentBusiness.id)
+    .filter((need) => need.businessId === businessId)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-  const activeNeeds = myNeeds.filter((need) => need.status === 'open')
+  const activeNeeds = myNeeds.filter(
+    (need) => need.status === 'open' || need.status === 'matched',
+  )
   const activeQuantity = activeNeeds.reduce(
     (sum, need) => sum + need.quantity,
     0,
@@ -89,26 +204,35 @@ export default function DashboardPage() {
   )
   const totalNeedsQuantity = activeQuantity + draftedQuantity
 
+  const pendingApprovals = groupOrders
+    .filter((order) => order.status === 'pending_approval')
+    .flatMap((order) =>
+      order.approvals.filter(
+        (approval) =>
+          approval.businessId === businessId && approval.status === 'pending',
+      ),
+    )
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+
   const activeNeedGroups = new Map<
     string,
     {
       productId: string
       name: string
       unit: string
-      size: string
-      material: string
+      size: string | null
+      material: string | null
       quantity: number
     }
   >()
   for (const need of activeNeeds) {
-    const product = productOf(need.productId)
     const current = activeNeedGroups.get(need.productId)
     if (current) {
       current.quantity += need.quantity
     } else {
       activeNeedGroups.set(need.productId, {
         productId: need.productId,
-        name: product?.name ?? 'Produk',
+        name: need.product?.name ?? 'Produk',
         unit: need.specification.unit,
         size: need.specification.size,
         material: need.specification.material,
@@ -122,7 +246,7 @@ export default function DashboardPage() {
   const maxActiveNeedQuantity = activeNeedBreakdown[0]?.quantity ?? 0
 
   const myOrders = groupOrders.filter((order) =>
-    order.items.some((item) => item.businessId === currentBusiness.id),
+    order.items.some((item) => item.businessId === businessId),
   )
   const activeOrders = myOrders.filter(
     (order) =>
@@ -146,7 +270,7 @@ export default function DashboardPage() {
       label: 'Kebutuhan aktif',
       value: activeNeeds.length,
       description: activeNeeds.length
-        ? `${activeQuantity} unit siap dicocokkan AI Agent`
+        ? `${activeQuantity} unit siap dicocokkan dengan kebutuhan UMKM lain`
         : 'Belum ada kebutuhan yang menunggu dicocokkan',
       icon: ClipboardList,
     },
@@ -181,12 +305,11 @@ export default function DashboardPage() {
 
   const activities: ActivityItem[] = []
   for (const need of myNeeds) {
-    const product = productOf(need.productId)
     activities.push({
       id: `need-${need.id}`,
       date: need.createdAt,
       kind: 'need',
-      label: `Anda mengajukan kebutuhan ${product?.name ?? 'produk'} sebanyak ${need.quantity} ${need.specification.unit}.`,
+      label: `Anda mengajukan kebutuhan ${need.product?.name ?? 'produk'} sebanyak ${need.quantity} ${need.specification.unit}.`,
     })
   }
   for (const order of myOrders) {
@@ -194,11 +317,18 @@ export default function DashboardPage() {
       id: `draft-${order.id}`,
       date: order.createdAt,
       kind: 'draft',
-      label: `Draft ${order.orderNumber} dibuat dan menunggu persetujuan peserta.`,
+      label:
+        order.status === 'pending_approval'
+          ? `Group order ${order.orderNumber} dibuat dan menunggu persetujuan peserta.`
+          : `Group order ${order.orderNumber} dibuat.`,
     })
     for (const approval of order.approvals) {
       if (approval.status === 'pending' || !approval.respondedAt) continue
-      const name = businessName(approval.businessId)
+      const name = businessNameOfOrder(
+        order,
+        approval.businessId,
+        approval.businessName,
+      )
       activities.push({
         id: `approval-${approval.id}`,
         date: approval.respondedAt,
@@ -228,39 +358,7 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-6 border-b border-line pb-7 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="flex gap-[3px]" aria-hidden="true">
-              <span className="size-1.5 rounded-[1px] bg-brand" />
-              <span className="size-1.5 rounded-[1px] bg-pixel-3" />
-            </span>
-            <p className="text-xs font-bold tracking-[0.16em] text-brand uppercase">
-              Dashboard UMKM
-            </p>
-          </div>
-          <h1 className="mt-2 font-serif text-4xl leading-[1.02] tracking-[-0.01em] break-words text-ink sm:text-5xl">
-            {currentBusiness.name}
-          </h1>
-          <p className="mt-3 max-w-2xl text-base text-muted">
-            Halo, {currentAccount.fullName.split(' ')[0]}. Pantau kebutuhan,
-            group order, dan persetujuan {currentBusiness.name} di satu tempat.
-          </p>
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-          <Link
-            to="/app/procurement"
-            className={buttonClassName('secondary')}
-          >
-            <Bot className="size-4" aria-hidden="true" />
-            Jalankan AI Agent
-          </Link>
-          <Link to="/app/needs/new" className={buttonClassName('primary')}>
-            <Plus className="size-4" aria-hidden="true" />
-            Ajukan Kebutuhan
-          </Link>
-        </div>
-      </header>
+      {header}
 
       {pendingApprovals.length > 0 && (
         <section
@@ -279,7 +377,7 @@ export default function DashboardPage() {
                 id="pending-approval-heading"
                 className="mt-1 font-serif text-2xl leading-tight text-amber-950"
               >
-                {pendingApprovals.length} draft menunggu persetujuan Anda
+                {pendingApprovals.length} group order menunggu persetujuan Anda
               </h2>
               <p className="mt-1.5 text-sm text-amber-900">
                 Periksa rincian dan berikan keputusan agar group order dapat
@@ -291,9 +389,8 @@ export default function DashboardPage() {
                     (item) => item.id === approval.groupOrderId,
                   )
                   if (!order) return null
-                  const product = productOf(order.productId)
                   const ownItem = order.items.find(
-                    (item) => item.businessId === currentBusiness.id,
+                    (item) => item.businessId === businessId,
                   )
                   return (
                     <li
@@ -302,12 +399,12 @@ export default function DashboardPage() {
                     >
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-ink">
-                          {order.orderNumber} · {product?.name ?? 'Produk'}
+                          {order.orderNumber} · {productNameOfOrder(order)}
                         </p>
                         <p className="mt-1 text-xs text-muted tabular-nums">
-                          {order.totalQuantity} {product?.unit ?? 'unit'} total
-                          · Bagian Anda {formatRupiah(ownItem?.subtotal ?? 0)}{' '}
-                          · Diajukan {formatDate(order.createdAt)}
+                          {order.totalQuantity} {unitOfOrder(order)} total ·
+                          Bagian Anda {formatRupiah(ownItem?.subtotal ?? 0)} ·
+                          Diajukan {formatDate(order.createdAt)}
                         </p>
                       </div>
                       <Link
@@ -417,8 +514,7 @@ export default function DashboardPage() {
             {runningOrders.length > 0 ? (
               <ul className="mt-4 space-y-3">
                 {runningOrders.map((order) => {
-                  const product = productOf(order.productId)
-                  const unit = product?.unit ?? 'unit'
+                  const unit = unitOfOrder(order)
                   const approvedCount = order.approvals.filter(
                     (approval) => approval.status === 'approved',
                   ).length
@@ -433,10 +529,11 @@ export default function DashboardPage() {
                             {order.orderNumber}
                           </p>
                           <p className="mt-0.5 font-semibold break-words text-ink">
-                            {product?.name ?? 'Produk'}
+                            {productNameOfOrder(order)}
                           </p>
                           <p className="mt-0.5 text-xs text-muted">
-                            Supplier: {supplierName(order.supplierId)}
+                            Supplier:{' '}
+                            {order.supplier?.name ?? 'Supplier'}
                           </p>
                         </div>
                         <StatusBadge
@@ -505,8 +602,7 @@ export default function DashboardPage() {
                             (entry) =>
                               entry.businessId === approval.businessId,
                           )
-                          const isOwn =
-                            approval.businessId === currentBusiness.id
+                          const isOwn = approval.businessId === businessId
                           return (
                             <li
                               key={approval.id}
@@ -514,7 +610,11 @@ export default function DashboardPage() {
                             >
                               <span className="min-w-0 font-semibold text-ink">
                                 <span className="break-words">
-                                  {businessName(approval.businessId)}
+                                  {businessNameOfOrder(
+                                    order,
+                                    approval.businessId,
+                                    approval.businessName,
+                                  )}
                                 </span>
                                 {isOwn && (
                                   <span className="ml-1.5 text-[10px] font-bold tracking-[0.12em] text-brand uppercase">
@@ -559,8 +659,8 @@ export default function DashboardPage() {
                     Belum ada group order aktif
                   </p>
                   <p className="mt-0.5 text-xs leading-relaxed text-muted">
-                    Jalankan AI Agent untuk mencocokkan kebutuhan aktif Anda
-                    dengan UMKM lain dan membuka pengadaan bersama.
+                    Group order yang menunggu persetujuan atau sedang berjalan
+                    akan tampil di sini.
                   </p>
                 </div>
               </div>
@@ -636,7 +736,7 @@ export default function DashboardPage() {
                             <span className="min-w-0 font-semibold text-ink">
                               <span className="break-words">{group.name}</span>
                               <span className="mt-0.5 block text-[11px] font-normal text-muted">
-                                {group.size} · {group.material}
+                                {group.size ?? '—'} · {group.material ?? '—'}
                               </span>
                             </span>
                             <span className="shrink-0 font-semibold whitespace-nowrap text-ink tabular-nums">
@@ -713,49 +813,46 @@ export default function DashboardPage() {
 
             {myNeeds.length > 0 ? (
               <ul className="divide-y divide-line">
-                {myNeeds.slice(0, 4).map((need) => {
-                  const product = productOf(need.productId)
-                  return (
-                    <li
-                      key={need.id}
-                      className="flex flex-col gap-2.5 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-ink">
-                          {product?.name ?? 'Produk'}
-                        </p>
-                        <p className="mt-0.5 text-xs text-muted tabular-nums">
-                          {need.quantity} {need.specification.unit} ·{' '}
-                          {need.specification.size} ·{' '}
-                          {need.specification.material} ·{' '}
-                          {formatDate(need.createdAt)}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 flex-wrap items-center gap-2">
-                        <StatusBadge status={need.status} />
-                        {need.groupOrderId && (
-                          <Link
-                            to={`/app/group-orders/${need.groupOrderId}`}
-                            className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-brand transition-colors hover:bg-brand-light"
-                          >
-                            Lihat draft
-                            <ArrowRight
-                              className="size-4"
-                              aria-hidden="true"
-                            />
-                          </Link>
-                        )}
-                      </div>
-                    </li>
-                  )
-                })}
+                {myNeeds.slice(0, 4).map((need) => (
+                  <li
+                    key={need.id}
+                    className="flex flex-col gap-2.5 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-ink">
+                        {need.product?.name ?? 'Produk'}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted tabular-nums">
+                        {need.quantity} {need.specification.unit} ·{' '}
+                        {need.specification.size ?? '—'} ·{' '}
+                        {need.specification.material ?? '—'} ·{' '}
+                        {formatDate(need.createdAt)}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <StatusBadge status={need.status} />
+                      {need.groupOrderId && (
+                        <Link
+                          to={`/app/group-orders/${need.groupOrderId}`}
+                          className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-brand transition-colors hover:bg-brand-light"
+                        >
+                          Lihat draft
+                          <ArrowRight
+                            className="size-4"
+                            aria-hidden="true"
+                          />
+                        </Link>
+                      )}
+                    </div>
+                  </li>
+                ))}
               </ul>
             ) : (
               <div className="p-5 sm:p-6">
                 <EmptyState
                   icon={ClipboardList}
                   title="Belum ada kebutuhan"
-                  description="Ajukan kebutuhan produk pertama Anda agar AI Agent dapat mencocokkannya dengan UMKM lain."
+                  description="Ajukan kebutuhan produk pertama Anda untuk mulai mengumpulkan kebutuhan pembelian UMKM."
                   action={
                     <Link
                       to="/app/needs/new"
@@ -799,36 +896,33 @@ export default function DashboardPage() {
 
             {finalizedOrders.length > 0 ? (
               <ul className="divide-y divide-line">
-                {finalizedOrders.slice(0, 3).map((order) => {
-                  const product = productOf(order.productId)
-                  return (
-                    <li
-                      key={order.id}
-                      className="flex flex-col gap-2.5 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-ink">
-                          {order.orderNumber} · {product?.name ?? 'Produk'}
-                        </p>
-                        <p className="mt-0.5 text-xs text-muted tabular-nums">
-                          {formatDate(order.updatedAt)} · Bagian Anda{' '}
-                          {formatRupiah(ownShare(order))} dari{' '}
-                          {formatRupiah(order.totalAmount)}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <StatusBadge status={order.status} />
-                        <Link
-                          to={`/app/group-orders/${order.id}`}
-                          className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-brand transition-colors hover:bg-brand-light"
-                        >
-                          Lihat
-                          <ArrowRight className="size-4" aria-hidden="true" />
-                        </Link>
-                      </div>
-                    </li>
-                  )
-                })}
+                {finalizedOrders.slice(0, 3).map((order) => (
+                  <li
+                    key={order.id}
+                    className="flex flex-col gap-2.5 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-ink">
+                        {order.orderNumber} · {productNameOfOrder(order)}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted tabular-nums">
+                        {formatDate(order.updatedAt)} · Bagian Anda{' '}
+                        {formatRupiah(ownShare(order))} dari{' '}
+                        {formatRupiah(order.totalAmount)}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <StatusBadge status={order.status} />
+                      <Link
+                        to={`/app/group-orders/${order.id}`}
+                        className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-brand transition-colors hover:bg-brand-light"
+                      >
+                        Lihat
+                        <ArrowRight className="size-4" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </li>
+                ))}
               </ul>
             ) : (
               <div className="p-5 sm:p-6">

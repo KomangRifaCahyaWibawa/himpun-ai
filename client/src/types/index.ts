@@ -1,12 +1,6 @@
 export type Role = 'owner' | 'admin'
 
-export type ProductCategory =
-  | 'Gelas Plastik'
-  | 'Tutup Gelas'
-  | 'Paper Bag'
-  | 'Kemasan Makanan'
-
-export type NeedStatus = 'open' | 'drafted'
+export type NeedStatus = 'open' | 'matched' | 'drafted' | 'cancelled'
 
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected'
 
@@ -18,58 +12,94 @@ export type GroupOrderStatus =
   | 'needs_revision'
   | 'finalized'
 
+export interface AuthUser {
+  id: string
+  email: string | null
+}
+
 export interface Business {
   id: string
   name: string
   ownerName: string
   businessType: string
-  address: string
+  address: string | null
+  createdAt: string
+  updatedAt: string
 }
 
-export interface Account {
+export interface Profile {
   id: string
-  businessId: string
-  fullName: string
   email: string
-  /** shortcut: dummy credential for Phase 2 only; replaced by Supabase Auth in Phase 3-5. */
-  password: string
+  fullName: string
   role: Role
+  businessId: string
+  business: Business | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface MeResponse {
+  user: AuthUser | null
+  profile: Profile | null
 }
 
 export interface Product {
   id: string
   name: string
-  category: ProductCategory
-  description: string
-  size: string
-  material: string
+  category: string
+  description: string | null
+  size: string | null
+  material: string | null
   unit: string
-  imageUrl: string
+  imageUrl: string | null
+  createdAt: string
+  updatedAt: string
+  startingPrice: number | null
 }
 
 export interface Supplier {
   id: string
   name: string
-  description: string
+  description: string | null
+  createdAt: string
+  updatedAt: string
 }
 
 export interface SupplierPrice {
   id: string
   supplierId: string
+  supplierName: string | null
   productId: string
+  productName: string | null
   minQuantity: number
   maxQuantity: number
   unitPrice: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ProductDetail extends Product {
+  supplierPrices: SupplierPrice[]
 }
 
 export interface SpecificationSnapshot {
   category: string
-  size: string
-  material: string
+  size: string | null
+  material: string | null
   unit: string
 }
 
-export interface PurchaseNeed {
+export interface NeedProductSummary {
+  id: string
+  name: string
+  category: string
+  size: string | null
+  material: string | null
+  unit: string
+  imageUrl: string | null
+}
+
+export interface Need {
   id: string
   businessId: string
   productId: string
@@ -77,82 +107,76 @@ export interface PurchaseNeed {
   specification: SpecificationSnapshot
   note: string
   status: NeedStatus
-  groupOrderId?: string
+  groupOrderId: string | null
   createdAt: string
+  updatedAt: string
+  product: NeedProductSummary | null
 }
 
 export interface GroupOrderItem {
+  id: string
+  groupOrderId: string
   businessId: string
+  businessName: string | null
   productId: string
+  productName: string | null
+  unit: string | null
   quantity: number
   unitPrice: number
   subtotal: number
+  createdAt: string
 }
 
 export interface Approval {
   id: string
   groupOrderId: string
   businessId: string
+  businessName: string | null
   status: ApprovalStatus
-  rejectionReason?: string
-  respondedAt?: string
+  rejectionReason: string | null
+  respondedAt: string | null
   createdAt: string
+  updatedAt: string
+}
+
+export interface ApprovalSummary {
+  id: string
+  orderNumber: string
+  status: GroupOrderStatus
+  supplierId: string
+  supplierName: string | null
+  productId: string | null
+  productName: string | null
+  unit: string | null
+  totalQuantity: number
+  totalAmount: number
+  itemCount: number
+  approvedCount: number
+  pendingCount: number
+  rejectedCount: number
+}
+
+export interface ApprovalWithOrder extends Approval {
+  groupOrder: ApprovalSummary | null
+}
+
+export interface ApprovalResult {
+  approval: Approval
+  groupOrderStatus: GroupOrderStatus
 }
 
 export interface GroupOrder {
   id: string
   orderNumber: string
-  productId: string
-  supplierId: string
   status: GroupOrderStatus
+  productId: string | null
+  supplierId: string
+  supplier: Supplier | null
   totalQuantity: number
   totalAmount: number
+  recommendation: string | null
   items: GroupOrderItem[]
   approvals: Approval[]
-  recommendation: string
   createdAt: string
   updatedAt: string
-}
-
-export interface SupplierQuote {
-  supplierId: string
-  supplierName: string
-  unitPrice: number | null
-  total: number | null
-  minQuantity: number | null
-  maxQuantity: number | null
-  note: string
-}
-
-export interface AgentStep {
-  tool: string
-  label: string
-  summary: string
-  status: 'done' | 'failed'
-}
-
-export interface AgentRunResult {
-  kind: 'success' | 'warning'
-  message: string
-  steps: AgentStep[]
-  productId?: string
-  draftOrderId?: string
-  approvalId?: string
-  supplierId?: string
-  totalQuantity?: number
-  unitPrice?: number
-  totalAmount?: number
-  quotes?: SupplierQuote[]
-  items?: GroupOrderItem[]
-}
-
-export interface DemoData {
-  businesses: Business[]
-  accounts: Account[]
-  products: Product[]
-  suppliers: Supplier[]
-  supplierPrices: SupplierPrice[]
-  needs: PurchaseNeed[]
-  groupOrders: GroupOrder[]
-  currentAccountId: string | null
 }

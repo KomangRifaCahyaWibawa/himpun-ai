@@ -5,7 +5,7 @@ import { buttonClassName } from '../../components/ui/buttonStyles'
 import { useApp } from '../../store/AppContext'
 
 export default function NotFoundPage() {
-  const { currentAccount } = useApp()
+  const { profile } = useApp()
 
   return (
     <main
@@ -28,7 +28,7 @@ export default function NotFoundPage() {
           <ArrowLeft className="size-4" aria-hidden="true" />
           Ke Beranda
         </Link>
-        {currentAccount ? (
+        {profile ? (
           <Link to="/app/dashboard" className={buttonClassName('primary')}>
             <LayoutDashboard className="size-4" aria-hidden="true" />
             Buka Dashboard

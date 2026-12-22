@@ -1,10 +1,19 @@
-import { ArrowRight, CircleAlert, LogIn, ShieldCheck } from 'lucide-react'
+import {
+  ArrowRight,
+  CircleAlert,
+  LoaderCircle,
+  LogIn,
+  RefreshCw,
+  ShieldCheck,
+} from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router'
+import { Link, Navigate } from 'react-router'
 import { AuthLayout } from '../../components/layout/AuthLayout'
+import { Brand } from '../../components/shared/Brand'
 import { Button } from '../../components/ui/Button'
 import { TextField } from '../../components/ui/FormFields'
-import { DEMO_PASSWORD } from '../../data/dummy'
+import { DEMO_PASSWORD, demoAccounts } from '../../data/demoAccounts'
+import { getAuthErrorMessage } from '../../services/auth'
 import { useApp } from '../../store/AppContext'
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -15,16 +24,67 @@ interface FieldErrors {
 }
 
 export default function LoginPage() {
-  const { login, currentAccount, demoAccounts } = useApp()
-  const navigate = useNavigate()
+  const { login, authStatus, authError, retryAuth } = useApp()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [errors, setErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
+  const [pendingAction, setPendingAction] = useState<string | null>(null)
 
-  if (currentAccount) {
+  if (authStatus === 'loading') {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-canvas px-4 text-center">
+        <Brand />
+        <div
+          role="status"
+          className="flex items-center gap-2 text-sm font-medium text-muted"
+        >
+          <LoaderCircle
+            className="size-4 animate-spin text-brand"
+            aria-hidden="true"
+          />
+          Memeriksa sesi Anda...
+        </div>
+      </div>
+    )
+  }
+
+  if (authStatus === 'error') {
+    return (
+      <main className="flex min-h-dvh flex-col items-center justify-center bg-canvas px-4 py-12 text-center">
+        <Brand />
+        <div
+          role="alert"
+          className="mt-8 w-full max-w-md rounded-xl border border-red-200 bg-red-50 px-6 py-8"
+        >
+          <CircleAlert
+            className="mx-auto size-8 text-red-600"
+            aria-hidden="true"
+          />
+          <h1 className="mt-3 font-serif text-2xl text-ink">
+            Gagal memeriksa sesi
+          </h1>
+          <p className="mt-2 text-sm text-red-800">
+            {authError ?? 'Terjadi kesalahan saat menghubungi server.'}
+          </p>
+          <Button className="mt-5" onClick={retryAuth}>
+            <RefreshCw className="size-4" aria-hidden="true" />
+            Coba lagi
+          </Button>
+        </div>
+      </main>
+    )
+  }
+
+  if (authStatus === 'authenticated') {
     return <Navigate to="/app/dashboard" replace />
   }
+
+  if (authStatus === 'incomplete') {
+    return <Navigate to="/register?complete=1" replace />
+  }
+
+  const isPending = pendingAction !== null
 
   function validate(): FieldErrors {
     const nextErrors: FieldErrors = {}
@@ -40,30 +100,36 @@ export default function LoginPage() {
     return nextErrors
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (isPending) return
     const nextErrors = validate()
     setErrors(nextErrors)
     setFormError(null)
     if (nextErrors.email || nextErrors.password) return
 
-    const result = login(email, password)
-    if (!result.ok) {
-      setFormError(result.error)
-      return
+    setPendingAction('form')
+    try {
+      await login(email.trim(), password)
+    } catch (error) {
+      setFormError(getAuthErrorMessage(error))
+    } finally {
+      setPendingAction(null)
     }
-    navigate('/app/dashboard', { replace: true })
   }
 
-  function handleDemoLogin(demoEmail: string) {
+  async function handleDemoLogin(demoEmail: string) {
+    if (isPending) return
     setErrors({})
     setFormError(null)
-    const result = login(demoEmail, DEMO_PASSWORD)
-    if (!result.ok) {
-      setFormError(result.error)
-      return
+    setPendingAction(`demo:${demoEmail}`)
+    try {
+      await login(demoEmail, DEMO_PASSWORD)
+    } catch (error) {
+      setFormError(getAuthErrorMessage(error))
+    } finally {
+      setPendingAction(null)
     }
-    navigate('/app/dashboard', { replace: true })
   }
 
   return (
@@ -82,8 +148,8 @@ export default function LoginPage() {
           Selamat datang kembali
         </h1>
         <p className="mt-4 text-base leading-relaxed text-muted">
-          Masuk untuk mengelola kebutuhan, draft group order, dan persetujuan
-          UMKM Anda.
+          Masuk untuk mengelola kebutuhan, group order, dan persetujuan UMKM
+          Anda.
         </p>
       </div>
 
@@ -116,6 +182,7 @@ export default function LoginPage() {
             }
           }}
           error={errors.email}
+          disabled={isPending}
           required
         />
 
@@ -133,12 +200,20 @@ export default function LoginPage() {
             }
           }}
           error={errors.password}
+          disabled={isPending}
           required
         />
 
-        <Button type="submit" className="w-full">
-          <LogIn className="size-4" aria-hidden="true" />
-          Masuk
+        <Button type="submit" className="w-full" disabled={isPending}>
+          {pendingAction === 'form' ? (
+            <LoaderCircle
+              className="size-4 animate-spin"
+              aria-hidden="true"
+            />
+          ) : (
+            <LogIn className="size-4" aria-hidden="true" />
+          )}
+          {pendingAction === 'form' ? 'Memeriksa akun...' : 'Masuk'}
         </Button>
       </form>
 
@@ -175,40 +250,52 @@ export default function LoginPage() {
           Pilih UMKM demo untuk langsung masuk dan mencoba alur yang berbeda.
         </p>
         <div className="mt-3 divide-y divide-line border-t border-line">
-          {demoAccounts.map((account, index) => (
-            <button
-              key={account.email}
-              type="button"
-              onClick={() => handleDemoLogin(account.email)}
-              className="group flex min-h-11 w-full items-center gap-3 px-5 py-3 text-left transition-colors duration-200 hover:bg-canvas focus-visible:-outline-offset-2 motion-reduce:transition-none"
-            >
-              <span
-                className="w-4 shrink-0 text-[10px] font-bold text-muted tabular-nums"
-                aria-hidden="true"
+          {demoAccounts.map((account, index) => {
+            const demoPending = pendingAction === `demo:${account.email}`
+            return (
+              <button
+                key={account.email}
+                type="button"
+                onClick={() => handleDemoLogin(account.email)}
+                disabled={isPending}
+                className="group flex min-h-11 w-full items-center gap-3 px-5 py-3 text-left transition-colors duration-200 hover:bg-canvas focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none"
               >
-                {String(index + 1).padStart(2, '0')}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold text-ink">
-                  Masuk sebagai {account.businessName}
+                <span
+                  className="w-4 shrink-0 text-[10px] font-bold text-muted tabular-nums"
+                  aria-hidden="true"
+                >
+                  {String(index + 1).padStart(2, '0')}
                 </span>
-                <span className="mt-0.5 block truncate text-xs text-muted">
-                  {account.ownerName} · {account.email}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold text-ink">
+                    Masuk sebagai {account.businessName}
+                  </span>
+                  <span className="mt-0.5 block truncate text-xs text-muted">
+                    {account.ownerName} · {account.email}
+                  </span>
                 </span>
-              </span>
-              <ArrowRight
-                className="size-4 shrink-0 text-brand"
-                aria-hidden="true"
-              />
-            </button>
-          ))}
+                {demoPending ? (
+                  <LoaderCircle
+                    className="size-4 shrink-0 animate-spin text-brand"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <ArrowRight
+                    className="size-4 shrink-0 text-brand"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            )
+          })}
         </div>
         <p className="flex items-start gap-2 border-t border-line bg-canvas/70 px-5 py-3 text-xs leading-relaxed text-muted">
           <ShieldCheck
             className="mt-0.5 size-4 shrink-0 text-brand-accent"
             aria-hidden="true"
           />
-          Data demo disimpan di browser ini agar alur dapat dilanjutkan.
+          Akun demo memakai data awal di database Supabase. Perubahan yang Anda
+          buat tersimpan di database.
         </p>
       </section>
     </AuthLayout>

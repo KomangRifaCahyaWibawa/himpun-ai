@@ -3,6 +3,7 @@ import {
   ClipboardPlus,
   History,
   LayoutDashboard,
+  LoaderCircle,
   LogOut,
   Package,
   ShieldCheck,
@@ -11,7 +12,8 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { getErrorMessage } from '../../services/api'
 import { useApp } from '../../store/AppContext'
 import { getInitials } from '../../utils/format'
 import { Brand } from '../shared/Brand'
@@ -33,13 +35,25 @@ const navItems: NavItem[] = [
 ]
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
-  const { currentAccount, currentBusiness, pendingApprovals, logout } = useApp()
+  const { profile, currentBusiness, pendingApprovalCount, logout } = useApp()
   const navigate = useNavigate()
+  const [loggingOut, setLoggingOut] = useState(false)
+  const [logoutError, setLogoutError] = useState<string | null>(null)
 
-  function handleLogout() {
-    onNavigate?.()
-    logout()
-    navigate('/login', { replace: true })
+  async function handleLogout() {
+    if (loggingOut) return
+    setLoggingOut(true)
+    setLogoutError(null)
+    try {
+      await logout()
+      onNavigate?.()
+      navigate('/login', { replace: true })
+    } catch (error) {
+      setLogoutError(
+        getErrorMessage(error, 'Gagal keluar. Silakan coba lagi.'),
+      )
+      setLoggingOut(false)
+    }
   }
 
   return (
@@ -100,9 +114,9 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                       <span className="min-w-0 flex-1 truncate">
                         {item.label}
                       </span>
-                      {isApprovals && pendingApprovals.length > 0 && (
+                      {isApprovals && pendingApprovalCount > 0 && (
                         <span className="ml-auto inline-flex min-w-6 shrink-0 items-center justify-center rounded-full border border-amber-200/60 bg-amber-100 px-1.5 py-0.5 text-[11px] leading-none font-bold text-amber-950 tabular-nums">
-                          {pendingApprovals.length}
+                          {pendingApprovalCount}
                           <span className="sr-only">
                             {' '}
                             menunggu persetujuan
@@ -124,11 +138,11 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#DCFCE7] text-xs font-bold text-[#14532D]"
             aria-hidden="true"
           >
-            {getInitials(currentAccount?.fullName ?? 'UMKM')}
+            {getInitials(profile?.fullName ?? 'UMKM')}
           </span>
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-white">
-              {currentAccount?.fullName ?? 'Pengguna'}
+              {profile?.fullName ?? 'Pengguna'}
             </p>
             <p className="truncate text-xs text-emerald-100/65">
               {currentBusiness?.name ?? 'UMKM'}
@@ -138,11 +152,24 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <button
           type="button"
           onClick={handleLogout}
-          className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-white/15 px-4 py-2 text-sm font-semibold text-white/90 transition-colors duration-200 hover:border-white/25 hover:bg-white/10 hover:text-white focus-visible:outline-[#86EFAC] motion-reduce:transition-none"
+          disabled={loggingOut}
+          className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-white/15 px-4 py-2 text-sm font-semibold text-white/90 transition-colors duration-200 hover:border-white/25 hover:bg-white/10 hover:text-white focus-visible:outline-[#86EFAC] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none"
         >
-          <LogOut className="size-4" aria-hidden="true" />
-          Keluar
+          {loggingOut ? (
+            <LoaderCircle
+              className="size-4 animate-spin"
+              aria-hidden="true"
+            />
+          ) : (
+            <LogOut className="size-4" aria-hidden="true" />
+          )}
+          {loggingOut ? 'Keluar...' : 'Keluar'}
         </button>
+        {logoutError && (
+          <p role="alert" className="mt-2 text-xs text-red-200">
+            {logoutError}
+          </p>
+        )}
       </div>
     </div>
   )
@@ -152,6 +179,12 @@ export default function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const mobileDialogRef = useRef<HTMLDialogElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const { refreshPendingApprovals } = useApp()
+  const location = useLocation()
+
+  useEffect(() => {
+    void refreshPendingApprovals()
+  }, [location.pathname, refreshPendingApprovals])
 
   useEffect(() => {
     const dialog = mobileDialogRef.current

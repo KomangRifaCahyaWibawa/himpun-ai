@@ -4,7 +4,7 @@ import type {
   PurchaseNeed,
   SupplierPrice,
   SupplierQuote,
-} from '../types/index.ts'
+} from '../types/demo.ts'
 
 export interface SupplierRef {
   id: string

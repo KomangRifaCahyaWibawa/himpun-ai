@@ -7,51 +7,166 @@ import {
   CircleAlert,
   Clock3,
   FileText,
+  LoaderCircle,
   Lock,
   SearchX,
   ShieldCheck,
   TriangleAlert,
 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { EmptyState } from '../../components/shared/EmptyState'
+import { PageError, PageLoading } from '../../components/shared/PageState'
 import { StatusBadge } from '../../components/shared/StatusBadge'
 import { Button } from '../../components/ui/Button'
 import { buttonClassName } from '../../components/ui/buttonStyles'
 import { Modal } from '../../components/ui/Modal'
+import { useApiData } from '../../hooks/useApiData'
+import { ApiError, getErrorMessage } from '../../services/api'
+import {
+  finalizeGroupOrder,
+  getGroupOrder,
+} from '../../services/orders'
+import { getProduct } from '../../services/products'
 import { useApp } from '../../store/AppContext'
+import type { GroupOrder, ProductDetail } from '../../types'
 import { formatDateTime, formatRupiah } from '../../utils/format'
+
+interface GroupOrderDetailData {
+  order: GroupOrder | null
+  product: ProductDetail | null
+}
+
+const emptyDetail: GroupOrderDetailData = { order: null, product: null }
+
+const backLinkClassName =
+  '-ml-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-muted transition-colors hover:bg-surface hover:text-brand-dark'
 
 export default function GroupOrderDetailPage() {
   const { orderId } = useParams()
+  const { currentBusiness, refreshPendingApprovals } = useApp()
+  const loadDetail = useCallback(async (): Promise<GroupOrderDetailData> => {
+    if (!orderId) {
+      throw new ApiError(400, 'INVALID_ORDER_ID', 'ID group order tidak valid.')
+    }
+    const order = await getGroupOrder(orderId)
+    let product: ProductDetail | null = null
+    if (order.productId) {
+      try {
+        product = await getProduct(order.productId)
+      } catch {
+        // Detail produk bersifat pelengkap; data utama group order tetap tampil.
+        product = null
+      }
+    }
+    return { order, product }
+  }, [orderId])
   const {
-    groupOrders,
-    products,
-    suppliers,
-    businesses,
-    currentBusiness,
-    finalizeOrder,
-  } = useApp()
+    data,
+    loading,
+    error,
+    reload,
+    setData,
+  } = useApiData<GroupOrderDetailData>(loadDetail, emptyDetail)
   const [finalizeOpen, setFinalizeOpen] = useState(false)
   const [finalizeError, setFinalizeError] = useState<string | null>(null)
+  const [finalizing, setFinalizing] = useState(false)
   const [justFinalized, setJustFinalized] = useState(false)
 
-  const order = groupOrders.find((item) => item.id === orderId)
+  const backLink = (
+    <Link to="/app/group-orders" className={backLinkClassName}>
+      <ArrowLeft className="size-4" aria-hidden="true" />
+      Kembali ke Group Buying
+    </Link>
+  )
 
+  if (loading) {
+    return (
+      <div className="space-y-5">
+        {backLink}
+        <PageLoading label="Memuat workspace group order..." />
+      </div>
+    )
+  }
+
+  if (error) {
+    const locked =
+      error instanceof ApiError &&
+      (error.status === 403 || error.code === 'FORBIDDEN')
+    const notFound =
+      error instanceof ApiError &&
+      (error.status === 404 ||
+        error.status === 400 ||
+        error.code === 'GROUP_ORDER_NOT_FOUND')
+
+    if (locked) {
+      return (
+        <div className="space-y-5">
+          {backLink}
+          <EmptyState
+            icon={Lock}
+            title="Workspace ini milik UMKM lain"
+            description="Group order hanya dapat dibuka oleh UMKM yang menjadi peserta dalam draft tersebut."
+            action={
+              <Link
+                to="/app/group-orders"
+                className={buttonClassName('primary')}
+              >
+                Kembali ke Group Buying
+              </Link>
+            }
+          />
+        </div>
+      )
+    }
+
+    if (notFound) {
+      return (
+        <div className="space-y-5">
+          {backLink}
+          <EmptyState
+            icon={SearchX}
+            title="Group order tidak ditemukan"
+            description="Group order yang Anda cari tidak tersedia. Periksa kembali tautan atau pilih group order lain dari daftar."
+            action={
+              <Link
+                to="/app/group-orders"
+                className={buttonClassName('primary')}
+              >
+                Lihat Daftar Group Order
+              </Link>
+            }
+          />
+        </div>
+      )
+    }
+
+    return (
+      <div className="space-y-5">
+        {backLink}
+        <PageError
+          title="Gagal memuat group order"
+          message={getErrorMessage(
+            error,
+            'Workspace group order tidak dapat dimuat. Silakan coba lagi.',
+          )}
+          onRetry={() => {
+            void reload()
+          }}
+        />
+      </div>
+    )
+  }
+
+  const order = data.order
   if (!order) {
     return (
       <div className="space-y-5">
-        <Link
-          to="/app/group-orders"
-          className="-ml-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-muted transition-colors hover:bg-surface hover:text-brand-dark"
-        >
-          <ArrowLeft className="size-4" aria-hidden="true" />
-          Kembali ke Group Buying
-        </Link>
+        {backLink}
         <EmptyState
           icon={SearchX}
           title="Group order tidak ditemukan"
-          description="Group order yang Anda cari tidak tersedia. Mungkin tautannya sudah berubah atau data demo telah direset."
+          description="Group order yang Anda cari tidak tersedia. Periksa kembali tautan atau pilih group order lain dari daftar."
           action={
             <Link
               to="/app/group-orders"
@@ -65,81 +180,92 @@ export default function GroupOrderDetailPage() {
     )
   }
 
-  const isParticipant =
-    currentBusiness !== null &&
-    (order.items.some((item) => item.businessId === currentBusiness.id) ||
-      order.approvals.some(
-        (approval) => approval.businessId === currentBusiness.id,
-      ))
-
-  if (!currentBusiness || !isParticipant) {
+  if (!currentBusiness) {
     return (
       <div className="space-y-5">
-        <Link
-          to="/app/group-orders"
-          className="-ml-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-muted transition-colors hover:bg-surface hover:text-brand-dark"
-        >
-          <ArrowLeft className="size-4" aria-hidden="true" />
-          Kembali ke Group Buying
-        </Link>
-        <EmptyState
-          icon={Lock}
-          title="Workspace ini milik UMKM lain"
-          description="Group order hanya dapat dibuka oleh UMKM yang menjadi peserta dalam draft tersebut."
-          action={
-            <Link
-              to="/app/group-orders"
-              className={buttonClassName('primary')}
-            >
-              Kembali ke Group Buying
-            </Link>
-          }
+        {backLink}
+        <PageError
+          title="Data usaha belum tersedia"
+          message="Akun Anda belum terhubung dengan data usaha. Silakan keluar lalu masuk kembali, atau hubungi admin bila masalah berlanjut."
         />
       </div>
     )
   }
 
-  const product = products.find((item) => item.id === order.productId)
-  const supplier = suppliers.find((item) => item.id === order.supplierId)
-  const unit = product?.unit ?? 'unit'
-  const businessName = (businessId: string) =>
-    businesses.find((business) => business.id === businessId)?.name ?? 'UMKM'
-  const ownerName = (businessId: string) =>
-    businesses.find((business) => business.id === businessId)?.ownerName
+  const businessId = currentBusiness.id
+  const product = data.product
+  const productName =
+    product?.name ??
+    order.items.find((item) => item.productId === order.productId)
+      ?.productName ??
+    order.items[0]?.productName ??
+    'Produk'
+  const unit =
+    product?.unit ??
+    order.items.find((item) => item.productId === order.productId)?.unit ??
+    order.items[0]?.unit ??
+    'unit'
+  const supplierName = order.supplier?.name ?? 'Supplier'
+  const supplierDescription = order.supplier?.description ?? null
+  const productSpecs = product
+    ? [product.category, product.size, product.material]
+        .filter(Boolean)
+        .join(' · ')
+    : 'Detail produk tidak tersedia'
+  const businessName = (id: string, fallback?: string | null) =>
+    fallback ||
+    order.items.find((item) => item.businessId === id)?.businessName ||
+    order.approvals.find((approval) => approval.businessId === id)
+      ?.businessName ||
+    'UMKM'
 
-  const ownItem = order.items.find(
-    (item) => item.businessId === currentBusiness.id,
-  )
+  const ownItem = order.items.find((item) => item.businessId === businessId)
   const ownApproval = order.approvals.find(
-    (approval) => approval.businessId === currentBusiness.id,
+    (approval) => approval.businessId === businessId,
   )
   const ownShare = ownItem?.subtotal ?? 0
+  const unitPrice =
+    ownItem?.unitPrice ??
+    order.items.find((item) => item.productId === order.productId)?.unitPrice ??
+    order.items[0]?.unitPrice ??
+    0
   const approvedCount = order.approvals.filter(
     (approval) => approval.status === 'approved',
   ).length
   const pendingOthers = order.approvals.filter(
     (approval) =>
-      approval.status === 'pending' &&
-      approval.businessId !== currentBusiness.id,
+      approval.status === 'pending' && approval.businessId !== businessId,
   )
   const rejectedApprovals = order.approvals.filter(
     (approval) => approval.status === 'rejected',
   )
 
   function closeFinalizeModal() {
+    if (finalizing) return
     setFinalizeOpen(false)
     setFinalizeError(null)
   }
 
-  function handleFinalize() {
-    const result = finalizeOrder(order!.id)
-    if (!result.ok) {
-      setFinalizeError(result.error)
-      return
-    }
+  async function handleFinalize() {
+    if (!order || finalizing) return
+    setFinalizing(true)
     setFinalizeError(null)
-    setFinalizeOpen(false)
-    setJustFinalized(true)
+    try {
+      const updated = await finalizeGroupOrder(order.id)
+      setData((prev) => ({ ...prev, order: updated }))
+      setFinalizeOpen(false)
+      setJustFinalized(true)
+      await refreshPendingApprovals()
+    } catch (caught) {
+      setFinalizeError(
+        getErrorMessage(
+          caught,
+          'Gagal memfinalisasi pesanan. Silakan coba lagi.',
+        ),
+      )
+    } finally {
+      setFinalizing(false)
+    }
   }
 
   const shareBox = (
@@ -207,7 +333,9 @@ export default function GroupOrderDetailPage() {
         <p className="mt-1 text-sm leading-relaxed text-muted">
           {pendingOthers.length > 0
             ? `Menunggu persetujuan ${pendingOthers.length} peserta lain: ${pendingOthers
-                .map((approval) => businessName(approval.businessId))
+                .map((approval) =>
+                  businessName(approval.businessId, approval.businessName),
+                )
                 .join(', ')}.`
             : 'Semua peserta sudah memberikan keputusan.'}
         </p>
@@ -275,8 +403,8 @@ export default function GroupOrderDetailPage() {
         </h2>
         <p className="mt-1 text-sm leading-relaxed text-red-800">
           Draft ini tidak dapat difinalisasi karena ada penolakan. Tinjau
-          alasannya, lalu ajukan kebutuhan baru agar AI Agent dapat menyusun
-          draft berikutnya.
+          alasannya, lalu ajukan kebutuhan baru. Pencocokan otomatis oleh AI
+          Agent akan tersedia pada tahap berikutnya.
         </p>
 
         {rejectedApprovals.length > 0 && (
@@ -287,7 +415,8 @@ export default function GroupOrderDetailPage() {
                 className="rounded-lg border border-red-200 bg-surface p-3"
               >
                 <p className="text-xs font-bold text-ink">
-                  Ditolak oleh {businessName(approval.businessId)}
+                  Ditolak oleh{' '}
+                  {businessName(approval.businessId, approval.businessName)}
                 </p>
                 <p className="mt-1 text-sm text-red-700">
                   {approval.rejectionReason ?? 'Tanpa alasan tercatat.'}
@@ -299,16 +428,20 @@ export default function GroupOrderDetailPage() {
 
         <div className="mt-4 flex flex-col gap-2.5">
           <Link
-            to={`/app/needs/new?product=${order.productId}`}
+            to={
+              order.productId
+                ? `/app/needs/new?product=${order.productId}`
+                : '/app/needs/new'
+            }
             className={buttonClassName('primary', 'w-full')}
           >
             Ajukan Kebutuhan Baru
           </Link>
           <Link
-            to="/app/procurement"
+            to="/app/group-orders"
             className={buttonClassName('secondary', 'w-full')}
           >
-            Jalankan AI Agent Lagi
+            Kembali ke Group Buying
           </Link>
         </div>
       </section>
@@ -365,13 +498,7 @@ export default function GroupOrderDetailPage() {
 
   return (
     <div className="space-y-5">
-      <Link
-        to="/app/group-orders"
-        className="-ml-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-muted transition-colors hover:bg-surface hover:text-brand-dark"
-      >
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        Kembali ke Group Buying
-      </Link>
+      {backLink}
 
       {justFinalized && (
         <div
@@ -425,28 +552,26 @@ export default function GroupOrderDetailPage() {
             </h2>
 
             <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center">
-              {product && (
+              {product?.imageUrl ? (
                 <img
                   src={product.imageUrl}
                   alt=""
                   className="h-20 w-28 shrink-0 rounded-lg border border-line bg-canvas object-cover"
                 />
+              ) : (
+                <div className="flex h-20 w-28 shrink-0 items-center justify-center rounded-lg border border-line bg-canvas text-[11px] font-medium text-muted">
+                  Tanpa gambar
+                </div>
               )}
               <div className="min-w-0">
-                <p className="text-lg font-bold text-ink">
-                  {product?.name ?? 'Produk'}
-                </p>
-                <p className="mt-0.5 text-sm text-muted">
-                  {product
-                    ? `${product.category} · ${product.size} · ${product.material}`
-                    : 'Detail produk tidak tersedia'}
-                </p>
+                <p className="text-lg font-bold text-ink">{productName}</p>
+                <p className="mt-0.5 text-sm text-muted">{productSpecs}</p>
                 <p className="mt-1 text-sm text-muted">
                   Supplier:{' '}
                   <span className="font-semibold text-ink">
-                    {supplier?.name ?? 'Supplier'}
+                    {supplierName}
                   </span>
-                  {supplier?.description ? ` — ${supplier.description}` : ''}
+                  {supplierDescription ? ` — ${supplierDescription}` : ''}
                 </p>
               </div>
             </div>
@@ -461,7 +586,7 @@ export default function GroupOrderDetailPage() {
               <div>
                 <dt className="text-xs text-muted">Harga per unit</dt>
                 <dd className="mt-1 text-base font-extrabold text-ink">
-                  {formatRupiah(order.items[0]?.unitPrice ?? 0)}
+                  {formatRupiah(unitPrice)}
                 </dd>
               </div>
               <div>
@@ -528,7 +653,7 @@ export default function GroupOrderDetailPage() {
                 </thead>
                 <tbody className="divide-y divide-line">
                   {order.items.map((item) => {
-                    const isOwn = item.businessId === currentBusiness.id
+                    const isOwn = item.businessId === businessId
                     return (
                       <tr
                         key={item.businessId}
@@ -538,7 +663,7 @@ export default function GroupOrderDetailPage() {
                           scope="row"
                           className="px-5 py-3.5 text-left font-semibold text-ink sm:px-6"
                         >
-                          {businessName(item.businessId)}
+                          {businessName(item.businessId, item.businessName)}
                           {isOwn && (
                             <span className="ml-2 inline-flex rounded-full bg-brand-light px-2 py-0.5 text-[11px] font-bold text-brand-dark">
                               Anda
@@ -603,8 +728,7 @@ export default function GroupOrderDetailPage() {
 
             <ul className="divide-y divide-line">
               {order.approvals.map((approval) => {
-                const isOwn = approval.businessId === currentBusiness.id
-                const owner = ownerName(approval.businessId)
+                const isOwn = approval.businessId === businessId
                 return (
                   <li
                     key={approval.id}
@@ -612,7 +736,7 @@ export default function GroupOrderDetailPage() {
                   >
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-ink">
-                        {businessName(approval.businessId)}
+                        {businessName(approval.businessId, approval.businessName)}
                         {isOwn && (
                           <span className="ml-2 inline-flex rounded-full bg-brand-light px-2 py-0.5 text-[11px] font-bold text-brand-dark">
                             Anda
@@ -620,12 +744,11 @@ export default function GroupOrderDetailPage() {
                         )}
                       </p>
                       <p className="mt-0.5 text-xs text-muted">
-                        {owner ? `Pemilik: ${owner}` : 'Pemilik UMKM'}
                         {approval.status === 'pending'
-                          ? ` · Draft dikirim ${formatDateTime(approval.createdAt)}`
+                          ? `Draft dikirim ${formatDateTime(approval.createdAt)}`
                           : approval.respondedAt
-                            ? ` · Diputuskan ${formatDateTime(approval.respondedAt)}`
-                            : ''}
+                            ? `Diputuskan ${formatDateTime(approval.respondedAt)}`
+                            : 'Sudah diputuskan'}
                       </p>
                       {approval.status === 'rejected' &&
                         approval.rejectionReason && (
@@ -662,15 +785,16 @@ export default function GroupOrderDetailPage() {
               Rekomendasi pengadaan
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-ink">
-              {order.recommendation}
+              {order.recommendation ??
+                'Belum ada rekomendasi untuk group order ini.'}
             </p>
             <p className="mt-3 flex items-start gap-2 text-xs text-muted">
               <ShieldCheck
                 className="mt-0.5 size-4 shrink-0 text-brand"
                 aria-hidden="true"
               />
-              Rekomendasi disusun dari perbandingan harga tier supplier pada
-              data demo.
+              Rekomendasi disusun backend dari perbandingan harga tier supplier
+              di database.
             </p>
           </section>
         </div>
@@ -683,12 +807,28 @@ export default function GroupOrderDetailPage() {
         description="Periksa ringkasan sebelum pesanan dikunci sebagai selesai."
         footer={
           <>
-            <Button variant="secondary" onClick={closeFinalizeModal}>
+            <Button
+              variant="secondary"
+              onClick={closeFinalizeModal}
+              disabled={finalizing}
+            >
               Batal
             </Button>
-            <Button onClick={handleFinalize}>
-              <Check className="size-4" aria-hidden="true" />
-              Ya, Finalisasi Pesanan
+            <Button
+              onClick={() => {
+                void handleFinalize()
+              }}
+              disabled={finalizing}
+            >
+              {finalizing ? (
+                <LoaderCircle
+                  className="size-4 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Check className="size-4" aria-hidden="true" />
+              )}
+              {finalizing ? 'Memfinalisasi...' : 'Ya, Finalisasi Pesanan'}
             </Button>
           </>
         }
@@ -698,13 +838,13 @@ export default function GroupOrderDetailPage() {
             <div>
               <dt className="text-xs text-muted">Produk</dt>
               <dd className="mt-0.5 text-sm font-semibold text-ink">
-                {product?.name ?? 'Produk'}
+                {productName}
               </dd>
             </div>
             <div>
               <dt className="text-xs text-muted">Supplier</dt>
               <dd className="mt-0.5 text-sm font-semibold text-ink">
-                {supplier?.name ?? 'Supplier'}
+                {supplierName}
               </dd>
             </div>
             <div>
@@ -723,7 +863,7 @@ export default function GroupOrderDetailPage() {
           <p className="text-sm leading-relaxed text-muted">
             Setelah difinalisasi, group order tercatat sebagai{' '}
             <span className="font-semibold text-ink">Selesai</span> di riwayat
-            pembelian dan tidak dapat diubah lagi di demo ini.
+            pembelian dan tidak dapat diubah lagi.
           </p>
           {finalizeError && (
             <div

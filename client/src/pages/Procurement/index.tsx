@@ -12,14 +12,18 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { PageHeader } from '../../components/shared/PageHeader'
-import { StatusBadge } from '../../components/shared/StatusBadge'
 import { Button } from '../../components/ui/Button'
 import { buttonClassName } from '../../components/ui/buttonStyles'
 import { SelectField, TextareaField } from '../../components/ui/FormFields'
-import { useApp } from '../../store/AppContext'
-import type { AgentRunResult } from '../../types'
+import type { AgentRunResult } from '../../types/demo'
 import { formatRupiah } from '../../utils/format'
-import { matchesProductSpec } from '../../utils/pricing'
+import {
+  DEMO_BUSINESS_ID,
+  demoBusinessName,
+  demoProducts,
+  getDemoActiveNeeds,
+  runDemoAgent,
+} from './demoAgent'
 
 const quickPrompts = [
   'Cari harga terbaik untuk kebutuhan aktif produk ini.',
@@ -51,14 +55,7 @@ const agentTools = [
 ]
 
 function SuccessResult({ result }: { result: AgentRunResult }) {
-  const { products, suppliers, businesses, groupOrders, currentBusiness } =
-    useApp()
-  const product = products.find((item) => item.id === result.productId)
-  const supplier = suppliers.find((item) => item.id === result.supplierId)
-  const draftOrder = groupOrders.find(
-    (order) => order.id === result.draftOrderId,
-  )
-
+  const product = demoProducts.find((item) => item.id === result.productId)
   const quotes = result.quotes ?? []
   const items = result.items ?? []
   const unit = product?.unit ?? 'unit'
@@ -68,8 +65,7 @@ function SuccessResult({ result }: { result: AgentRunResult }) {
   const bestQuote = quotes.find(
     (quote) => quote.supplierId === result.supplierId,
   )
-  const businessName = (businessId: string) =>
-    businesses.find((business) => business.id === businessId)?.name ?? 'UMKM'
+  const supplierName = bestQuote?.supplierName ?? 'Supplier terpilih'
 
   return (
     <section
@@ -88,7 +84,9 @@ function SuccessResult({ result }: { result: AgentRunResult }) {
             >
               Hasil Analisis Agent
             </h2>
-            <StatusBadge status="pending_approval" />
+            <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900">
+              Pratinjau · tidak disimpan
+            </span>
           </div>
           <p className="mt-1 text-sm text-muted">{result.message}</p>
         </div>
@@ -97,7 +95,7 @@ function SuccessResult({ result }: { result: AgentRunResult }) {
       <div className="space-y-5 p-5 sm:p-6">
         <dl className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-lg border border-line bg-canvas p-4">
-            <dt className="text-xs text-muted">Produk cocok</dt>
+            <dt className="text-xs text-muted">Produk cocok (demo)</dt>
             <dd className="mt-1 text-sm font-bold text-ink">
               {product?.name ?? 'Produk'}
             </dd>
@@ -122,59 +120,60 @@ function SuccessResult({ result }: { result: AgentRunResult }) {
               {formatRupiah(unitPrice)}
             </dd>
             <dd className="mt-0.5 text-xs text-muted">
-              {bestQuote?.note ?? `Supplier: ${supplier?.name ?? 'terpilih'}`}
+              {bestQuote?.note ?? `Supplier: ${supplierName}`}
             </dd>
           </div>
         </dl>
 
-        <div className="rounded-xl border border-brand-light bg-brand-light/45 p-4 sm:p-5">
-          <p className="text-xs font-bold tracking-wider text-brand-dark uppercase">
-            Draft pesanan
+        <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 sm:p-5">
+          <p className="text-xs font-bold tracking-wider text-amber-900 uppercase">
+            Pratinjau draft pesanan (simulasi)
           </p>
           <p className="mt-1 text-lg font-extrabold tracking-tight text-ink">
-            {draftOrder?.orderNumber ?? 'Draft group order'} ·{' '}
+            {result.orderNumber ?? 'Draft group order'} ·{' '}
             {formatRupiah(totalAmount)}
           </p>
           <p className="mt-1 text-sm text-ink">
-            {totalQuantity} {unit} × {formatRupiah(unitPrice)} ·{' '}
-            {draftOrder?.approvals.length ?? items.length} peserta perlu
-            menyetujui
+            {totalQuantity} {unit} × {formatRupiah(unitPrice)} · {items.length}{' '}
+            peserta perlu menyetujui
+          </p>
+          <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-amber-950">
+            <Info
+              className="mt-0.5 size-4 shrink-0 text-amber-700"
+              aria-hidden="true"
+            />
+            Mode pratinjau tidak membuat draft atau persetujuan nyata di
+            database. Integrasi Gemini API dan pembuatan draft group order nyata
+            hadir pada Phase 6.
           </p>
           <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap">
-            {result.draftOrderId && (
-              <Link
-                to={`/app/group-orders/${result.draftOrderId}`}
-                className={buttonClassName('primary')}
-              >
-                Buka Group Order
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </Link>
-            )}
-            {result.approvalId && (
-              <Link
-                to={`/app/approvals/${result.approvalId}`}
-                className={buttonClassName('secondary')}
-              >
-                Periksa Persetujuan
-              </Link>
-            )}
+            <Link to="/app/needs/new" className={buttonClassName('primary')}>
+              Ajukan Kebutuhan Nyata
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+            <Link
+              to="/app/group-orders"
+              className={buttonClassName('secondary')}
+            >
+              Lihat Group Buying
+            </Link>
           </div>
         </div>
 
         <div className="rounded-lg border border-line bg-surface p-4">
           <p className="flex items-center gap-2 text-xs font-bold tracking-wider text-brand-dark uppercase">
             <ShieldCheck className="size-4" aria-hidden="true" />
-            Rekomendasi pembelian
+            Rekomendasi pembelian (simulasi)
           </p>
           <p className="mt-2 text-sm leading-relaxed text-ink">
-            {draftOrder?.recommendation ??
-              `${supplier?.name ?? 'Supplier terpilih'} menawarkan harga terendah untuk jumlah kebutuhan ini.`}
+            {result.recommendation ??
+              `${supplierName} menawarkan harga terendah untuk jumlah kebutuhan ini.`}
           </p>
         </div>
 
         <div>
           <h3 className="text-sm font-bold text-ink">
-            Perbandingan harga supplier
+            Perbandingan harga supplier (data demo)
           </h3>
           <div className="mt-2.5 overflow-x-auto rounded-xl border border-line">
             <table className="w-full min-w-[540px] text-left text-sm">
@@ -246,7 +245,7 @@ function SuccessResult({ result }: { result: AgentRunResult }) {
 
         <div>
           <h3 className="text-sm font-bold text-ink">
-            Pembagian biaya peserta
+            Pembagian biaya peserta (simulasi)
           </h3>
           <ul className="mt-2.5 divide-y divide-line overflow-hidden rounded-xl border border-line">
             {items.map((item) => (
@@ -256,10 +255,10 @@ function SuccessResult({ result }: { result: AgentRunResult }) {
               >
                 <div>
                   <p className="text-sm font-semibold text-ink">
-                    {businessName(item.businessId)}
-                    {item.businessId === currentBusiness?.id && (
+                    {demoBusinessName(item.businessId)}
+                    {item.businessId === DEMO_BUSINESS_ID && (
                       <span className="ml-2 inline-flex rounded-full bg-brand-light px-2 py-0.5 text-[11px] font-bold text-brand-dark">
-                        Anda
+                        UMKM demo
                       </span>
                     )}
                   </p>
@@ -286,8 +285,9 @@ function SuccessResult({ result }: { result: AgentRunResult }) {
             className="mt-0.5 size-4 shrink-0 text-brand"
             aria-hidden="true"
           />
-          Draft belum final. Semua peserta perlu menyetujui sebelum pesanan
-          dapat difinalisasi.
+          Hasil ini hanya pratinjau dari data dummy di browser. Setelah draft
+          nyata dibuat pada Phase 6, semua peserta perlu menyetujui sebelum
+          pesanan dapat difinalisasi.
         </p>
       </div>
     </section>
@@ -295,8 +295,7 @@ function SuccessResult({ result }: { result: AgentRunResult }) {
 }
 
 function WarningResult({ result }: { result: AgentRunResult }) {
-  const { products } = useApp()
-  const product = products.find((item) => item.id === result.productId)
+  const product = demoProducts.find((item) => item.id === result.productId)
   const quotes = result.quotes ?? []
   const unit = product?.unit ?? 'unit'
 
@@ -326,7 +325,7 @@ function WarningResult({ result }: { result: AgentRunResult }) {
         {result.totalQuantity !== undefined && quotes.length > 0 && (
           <div>
             <h3 className="text-sm font-bold text-ink">
-              Alternatif & ketersediaan tier supplier
+              Alternatif &amp; ketersediaan tier supplier (data demo)
             </h3>
             <p className="mt-0.5 text-sm text-muted">
               Agent tidak memaksakan pesanan. Berikut status harga tiap
@@ -392,8 +391,7 @@ function WarningResult({ result }: { result: AgentRunResult }) {
 }
 
 export default function ProcurementPage() {
-  const { products, needs, businesses, currentBusiness, runAgent } = useApp()
-  const [productId, setProductId] = useState(products[0]?.id ?? '')
+  const [productId, setProductId] = useState(demoProducts[0]?.id ?? '')
   const [instruction, setInstruction] = useState('')
   const [productError, setProductError] = useState<string | undefined>(
     undefined,
@@ -411,14 +409,10 @@ export default function ProcurementPage() {
   )
 
   const selectedProduct =
-    products.find((product) => product.id === productId) ?? null
+    demoProducts.find((product) => product.id === productId) ?? null
 
   const matchingOpenNeeds = selectedProduct
-    ? needs.filter(
-        (need) =>
-          need.status === 'open' &&
-          matchesProductSpec(need, selectedProduct),
-      )
+    ? getDemoActiveNeeds(selectedProduct.id)
     : []
   const matchingBusinessIds = new Set(
     matchingOpenNeeds.map((need) => need.businessId),
@@ -428,20 +422,14 @@ export default function ProcurementPage() {
     0,
   )
   const ownHasOpenNeed = matchingOpenNeeds.some(
-    (need) => need.businessId === currentBusiness?.id,
+    (need) => need.businessId === DEMO_BUSINESS_ID,
   )
-  const businessName = (businessId: string) => {
-    const name =
-      businesses.find((business) => business.id === businessId)?.name ??
-      'UMKM'
-    return businessId === currentBusiness?.id ? `${name} (Anda)` : name
-  }
 
   function handleRun(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (runState === 'running') return
 
-    const product = products.find((item) => item.id === productId)
+    const product = demoProducts.find((item) => item.id === productId)
     if (!product) {
       setProductError('Pilih produk yang ingin dianalisis terlebih dahulu.')
       return
@@ -451,7 +439,7 @@ export default function ProcurementPage() {
     timersRef.current.forEach((timer) => window.clearTimeout(timer))
     timersRef.current = []
 
-    const runResult = runAgent({ productId: product.id, instruction })
+    const runResult = runDemoAgent(product.id)
     setResult(runResult)
     setVisibleSteps(0)
     setRunState('running')
@@ -473,24 +461,48 @@ export default function ProcurementPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="AI Procurement Agent"
+        eyebrow="Pratinjau AI Procurement"
         title="AI Procurement"
-        description="Minta Agent mencocokkan kebutuhan aktif, membandingkan harga supplier, dan menyiapkan draft group order. Setiap langkah tool terlihat."
+        description="Pratinjau alur Agent mencocokkan kebutuhan aktif, membandingkan harga supplier, dan menyusun draft group order dari data demo. Integrasi Gemini dan draft nyata hadir pada Phase 6."
       />
 
-      <div className="flex items-start gap-3 rounded-xl border border-line bg-surface p-4 text-sm text-muted">
-        <Info
-          className="mt-0.5 size-4 shrink-0 text-brand"
-          aria-hidden="true"
-        />
-        <p>
-          <span className="font-semibold text-ink">
-            Mode simulasi Phase 2.
-          </span>{' '}
-          Agent berjalan deterministik dengan data dummy di browser. Instruksi
-          bebas belum diproses sebagai bahasa alami; integrasi Gemini menyusul
-          di Phase 6. Harga dan rekomendasi tetap berasal dari data supplier.
-        </p>
+      <div className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 sm:p-5">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-800">
+          <TriangleAlert className="size-5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-sm font-bold text-amber-950">
+            Pratinjau terisolasi — data dummy, belum tersimpan
+          </p>
+          <p className="mt-1 text-sm leading-relaxed text-amber-900">
+            Halaman ini masih berupa simulasi Phase 2 memakai data dummy di
+            browser dan belum terhubung ke backend. Gemini API serta pembuatan
+            draft group order nyata hadir pada Phase 6. Tidak ada kebutuhan,
+            draft, atau persetujuan yang dibuat di database. Untuk data nyata,
+            gunakan{' '}
+            <Link
+              to="/app/needs/new"
+              className="font-semibold text-brand underline underline-offset-4"
+            >
+              Ajukan Kebutuhan
+            </Link>
+            ,{' '}
+            <Link
+              to="/app/group-orders"
+              className="font-semibold text-brand underline underline-offset-4"
+            >
+              Group Buying
+            </Link>
+            , dan{' '}
+            <Link
+              to="/app/approvals"
+              className="font-semibold text-brand underline underline-offset-4"
+            >
+              Persetujuan
+            </Link>
+            .
+          </p>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
@@ -505,24 +517,25 @@ export default function ProcurementPage() {
             </span>
             <div>
               <h2 className="text-base font-bold text-ink">
-                Instruksi Agent
+                Instruksi Agent (simulasi)
               </h2>
               <p className="mt-0.5 text-sm text-muted">
-                Pilih produk yang akan dianalisis, lalu jalankan Agent.
+                Pilih produk demo yang akan dianalisis, lalu jalankan simulasi
+                Agent.
               </p>
             </div>
           </div>
 
           <SelectField
             id="agent-product"
-            label="Produk yang dianalisis"
-            options={products.map((product) => ({
+            label="Produk demo yang dianalisis"
+            options={demoProducts.map((product) => ({
               value: product.id,
               label: `${product.name} (${product.size}, ${product.material})`,
             }))}
             value={productId}
             disabled={runState === 'running'}
-            hint="Agent mencari kebutuhan aktif semua UMKM yang cocok dengan spesifikasi produk ini."
+            hint="Simulasi membaca data seed demo, bukan data kebutuhan di Supabase."
             onChange={(event) => {
               setProductId(event.target.value)
               if (productError) setProductError(undefined)
@@ -534,7 +547,7 @@ export default function ProcurementPage() {
           <div className="rounded-xl border border-line bg-canvas p-4">
             <div className="flex items-center justify-between gap-3">
               <p className="text-xs font-bold tracking-wider text-muted uppercase">
-                Kebutuhan aktif saat ini
+                Kebutuhan aktif di data demo
               </p>
               {selectedProduct && (
                 <span className="text-xs font-semibold text-brand-dark">
@@ -557,28 +570,31 @@ export default function ProcurementPage() {
                 <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto pr-1 text-sm text-muted">
                   {matchingOpenNeeds.map((need) => (
                     <li key={need.id}>
-                      {businessName(need.businessId)} — {need.quantity}{' '}
-                      {selectedProduct.unit}
+                      {need.businessName}
+                      {need.businessId === DEMO_BUSINESS_ID
+                        ? ' (UMKM demo)'
+                        : ''}{' '}
+                      — {need.quantity} {selectedProduct.unit}
                     </li>
                   ))}
                 </ul>
                 {!ownHasOpenNeed && (
                   <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-relaxed text-amber-900">
-                    UMKM Anda belum punya kebutuhan aktif untuk produk ini.{' '}
+                    UMKM demo belum punya kebutuhan aktif untuk produk ini.{' '}
                     <Link
                       to={`/app/needs/new?product=${selectedProduct.id}`}
                       className="inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-4"
                     >
                       Ajukan kebutuhan dulu
                     </Link>{' '}
-                    agar bisa ikut group order.
+                    di akun nyata Anda agar bisa ikut group order.
                   </p>
                 )}
               </>
             ) : (
               <>
                 <p className="mt-2 text-sm text-muted">
-                  Belum ada kebutuhan aktif yang cocok dengan{' '}
+                  Belum ada kebutuhan aktif demo yang cocok dengan{' '}
                   {selectedProduct.name}.
                 </p>
                 <Link
@@ -593,13 +609,13 @@ export default function ProcurementPage() {
 
           <TextareaField
             id="agent-instruction"
-            label="Instruksi untuk Agent (opsional)"
+            label="Instruksi untuk Agent (opsional, belum diproses)"
             value={instruction}
             maxLength={300}
             rows={3}
             disabled={runState === 'running'}
             placeholder="Contoh: cari harga terbaik untuk kebutuhan gelas 16 oz."
-            hint={`${instruction.length}/300 karakter. Di Phase 2, instruksi dicatat tetapi belum mengubah logika Agent.`}
+            hint={`${instruction.length}/300 karakter. Pada pratinjau ini instruksi dicatat tetapi belum diproses; integrasi Gemini hadir pada Phase 6.`}
             onChange={(event) => setInstruction(event.target.value)}
           />
 
@@ -633,12 +649,12 @@ export default function ProcurementPage() {
                   className="size-4 animate-spin"
                   aria-hidden="true"
                 />
-                Agent sedang bekerja...
+                Simulasi Agent berjalan...
               </>
             ) : (
               <>
                 <Sparkles className="size-4" aria-hidden="true" />
-                Jalankan Agent
+                Jalankan Simulasi Agent
               </>
             )}
           </Button>
@@ -659,11 +675,11 @@ export default function ProcurementPage() {
                     id="agent-ready-heading"
                     className="text-base font-bold text-ink"
                   >
-                    Agent siap bekerja
+                    Simulasi Agent siap bekerja
                   </h2>
                   <p className="mt-0.5 text-sm text-muted">
-                    Jalankan Agent untuk melihat langkah tool calling dan hasil
-                    analisisnya di sini.
+                    Jalankan simulasi untuk melihat langkah tool calling dan
+                    hasil analisis dari data dummy di browser.
                   </p>
                 </div>
               </div>
@@ -691,8 +707,9 @@ export default function ProcurementPage() {
                   className="mt-0.5 size-4 shrink-0 text-brand"
                   aria-hidden="true"
                 />
-                Yang ditampilkan hanya ringkasan tindakan dan hasil tiap tool,
-                bukan chain-of-thought internal AI.
+                Yang ditampilkan hanya ringkasan tindakan dan hasil tiap tool
+                simulasi, bukan chain-of-thought internal AI. Tidak ada data
+                yang ditulis ke database.
               </p>
             </section>
           ) : (
@@ -707,7 +724,7 @@ export default function ProcurementPage() {
                       id="agent-process-heading"
                       className="text-base font-bold text-ink"
                     >
-                      Proses Agent
+                      Proses Agent (simulasi)
                     </h2>
                     <p className="mt-0.5 text-sm text-muted">
                       Ringkasan tool calling dan status tiap langkah.

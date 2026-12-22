@@ -3,7 +3,8 @@ import type {
   Product,
   PurchaseNeed,
   SpecificationSnapshot,
-} from '../types/index.ts'
+} from '../types/demo.ts'
+import { DEMO_PASSWORD } from './demoAccounts.ts'
 
 const products: Product[] = [
   {
@@ -260,8 +261,6 @@ const priceTiers: PriceTier[] = [
   ['sup-3', 'p5', 200, 399, 1480],
   ['sup-3', 'p5', 400, 599, 1320],
 ]
-
-export const DEMO_PASSWORD = 'demo1234'
 
 export const seedData: DemoData = {
   businesses: [
