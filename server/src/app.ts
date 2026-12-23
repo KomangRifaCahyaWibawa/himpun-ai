@@ -2,6 +2,7 @@ import cors from 'cors'
 import express from 'express'
 import { env } from './config/env.js'
 import { errorHandler, notFoundHandler } from './middleware/error.js'
+import { agentRouter } from './routes/agent.js'
 import { approvalsRouter } from './routes/approvals.js'
 import { authRouter } from './routes/auth.js'
 import { businessesRouter } from './routes/businesses.js'
@@ -32,6 +33,7 @@ export function createApp() {
   app.use('/api/needs', needsRouter)
   app.use('/api/group-orders', ordersRouter)
   app.use('/api/approvals', approvalsRouter)
+  app.use('/api/agent', agentRouter)
 
   app.use(notFoundHandler)
   app.use(errorHandler)

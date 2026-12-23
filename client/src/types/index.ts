@@ -180,3 +180,143 @@ export interface GroupOrder {
   createdAt: string
   updatedAt: string
 }
+
+export interface AgentStep {
+  tool: string
+  label: string
+  summary: string
+  status: 'done' | 'failed'
+  error?: string
+}
+
+export interface AgentSupplierQuote {
+  supplierId: string
+  supplierName: string
+  supplierDescription: string | null
+  unitPrice: number | null
+  total: number | null
+  minQuantity: number | null
+  maxQuantity: number | null
+  applicable: boolean
+  isBest: boolean
+  note: string
+}
+
+export type AgentPriceStatus =
+  | 'available'
+  | 'below_minimum'
+  | 'above_maximum'
+  | 'unavailable'
+
+export interface AgentSupplierComparison {
+  totalQuantity: number
+  productUnit: string
+  status: AgentPriceStatus
+  best: {
+    supplierId: string
+    supplierName: string | null
+    unitPrice: number
+    minQuantity: number
+    maxQuantity: number
+  } | null
+  quotes: AgentSupplierQuote[]
+  minAvailable: number | null
+  maxAvailable: number | null
+  message: string
+}
+
+export interface AgentParticipant {
+  businessId: string
+  businessName: string
+  quantity: number
+  unitPrice: number
+  subtotal: number
+}
+
+export interface AgentExcludedNeed {
+  needId: string
+  businessId: string
+  businessName: string
+  productId: string
+  quantity: number
+  reason: 'not_open' | 'product_mismatch' | 'incompatible' | 'uncertain'
+  note: string
+}
+
+export interface AgentSavingsParticipant {
+  businessId: string
+  businessName: string
+  quantity: number
+  status: AgentPriceStatus
+  unitPrice: number | null
+  total: number | null
+  note: string
+}
+
+export interface AgentSavings {
+  individualTotal: number | null
+  groupTotal: number
+  savings: number | null
+  note: string
+  participants: AgentSavingsParticipant[]
+}
+
+export interface AgentCalculation {
+  productId: string
+  productName: string
+  productCategory: string
+  productSize: string | null
+  productMaterial: string | null
+  productUnit: string
+  totalQuantity: number
+  includedNeedIds: string[]
+  excludedNeeds: AgentExcludedNeed[]
+  participants: AgentParticipant[]
+  supplierComparison: AgentSupplierComparison
+  pricing: {
+    unitPrice: number
+    totalAmount: number
+    minQuantity: number
+    maxQuantity: number
+    supplierId: string
+    supplierName: string | null
+    recommendation: string
+  }
+  savings: AgentSavings
+}
+
+export interface AgentDraft {
+  groupOrderId: string
+  orderNumber: string
+  status: string
+  productId: string
+  productName: string
+  productUnit: string
+  supplierId: string
+  supplierName: string | null
+  totalQuantity: number
+  totalAmount: number
+  recommendation: string
+  items: AgentParticipant[]
+  approvals: Array<{ businessId: string; businessName: string; status: string }>
+  createdAt: string
+}
+
+export interface AgentProduct {
+  id: string
+  name: string
+  category: string
+  size: string | null
+  material: string | null
+  unit: string
+}
+
+export interface AgentRunResponse {
+  kind: 'success' | 'warning'
+  message: string
+  steps: AgentStep[]
+  product?: AgentProduct
+  supplierComparison?: AgentSupplierComparison
+  calculation?: AgentCalculation
+  draft?: AgentDraft
+}

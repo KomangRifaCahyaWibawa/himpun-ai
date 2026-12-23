@@ -86,7 +86,14 @@ export const respondApprovalBodySchema = z.discriminatedUnion('decision', [
     .strict(),
 ])
 
+export const agentRunBodySchema = z
+  .object({
+    instruction: z.string().trim().min(1).max(1000),
+  })
+  .strict()
+
 export type CompleteProfileBody = z.infer<typeof completeProfileBodySchema>
+export type AgentRunBody = z.infer<typeof agentRunBodySchema>
 export type ProductListQuery = z.infer<typeof productListQuerySchema>
 export type SupplierPriceListQuery = z.infer<
   typeof supplierPriceListQuerySchema

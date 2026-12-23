@@ -7,6 +7,8 @@ const envSchema = z.object({
   SUPABASE_ANON_KEY: z.string().trim().min(1).optional(),
   SUPABASE_PUBLISHABLE_KEY: z.string().trim().min(1).optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().trim().min(1),
+  GEMINI_API_KEY: z.string().trim().min(1, 'GEMINI_API_KEY wajib diisi'),
+  GEMINI_MODEL: z.string().trim().min(1, 'GEMINI_MODEL wajib diisi'),
 })
 
 const parsed = envSchema.safeParse(process.env)
@@ -34,4 +36,6 @@ export const env = {
   supabaseUrl: parsed.data.SUPABASE_URL.replace(/\/+$/, ''),
   supabaseAnonKey: anonKey,
   supabaseServiceRoleKey: parsed.data.SUPABASE_SERVICE_ROLE_KEY,
+  geminiApiKey: parsed.data.GEMINI_API_KEY,
+  geminiModel: parsed.data.GEMINI_MODEL,
 } as const
