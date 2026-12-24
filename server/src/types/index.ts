@@ -4,6 +4,7 @@ import type { ProfileDto } from '../utils/mappers.js'
 export type Role = 'owner' | 'admin'
 export type NeedStatus = 'open' | 'matched' | 'drafted' | 'cancelled'
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected'
+export type InvitationStatus = 'pending' | 'accepted' | 'declined' | 'cancelled'
 export type GroupOrderStatus =
   | 'draft'
   | 'pending_approval'
@@ -117,6 +118,21 @@ export interface ApprovalRow {
   approver_user_id: string | null
   status: ApprovalStatus
   rejection_reason: string | null
+  responded_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface GroupOrderInvitationRow {
+  id: string
+  group_order_id: string
+  inviter_business_id: string
+  inviter_user_id: string
+  invitee_business_id: string
+  status: InvitationStatus
+  message: string | null
+  accepted_quantity: number | null
+  responded_by_user_id: string | null
   responded_at: string | null
   created_at: string
   updated_at: string

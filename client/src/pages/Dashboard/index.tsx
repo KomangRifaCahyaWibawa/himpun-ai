@@ -15,6 +15,7 @@ import {
 import { useCallback, type CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { EmptyState } from '../../components/shared/EmptyState'
+import { IncomingInvitations } from '../../components/shared/IncomingInvitations'
 import { PageError, PageLoading } from '../../components/shared/PageState'
 import { StatusBadge } from '../../components/shared/StatusBadge'
 import { buttonClassName } from '../../components/ui/buttonStyles'
@@ -23,7 +24,11 @@ import { getErrorMessage } from '../../services/api'
 import { listNeeds } from '../../services/needs'
 import { listGroupOrders } from '../../services/orders'
 import { useApp } from '../../store/AppContext'
-import type { GroupOrder, Need } from '../../types'
+import type {
+  GroupOrder,
+  InvitationAcceptResult,
+  Need,
+} from '../../types'
 import {
   formatDate,
   formatDateTime,
@@ -92,7 +97,7 @@ function businessNameOfOrder(
 }
 
 export default function DashboardPage() {
-  const { profile, currentBusiness } = useApp()
+  const { profile, currentBusiness, refreshPendingApprovals } = useApp()
   const loadData = useCallback(async () => {
     const [needs, groupOrders] = await Promise.all([
       listNeeds(),
@@ -105,7 +110,28 @@ export default function DashboardPage() {
     loading,
     error,
     reload,
+    setData,
   } = useApiData<DashboardData>(loadData, emptyData)
+
+  const handleInvitationAccepted = useCallback(
+    (result: InvitationAcceptResult) => {
+      setData((prev) => {
+        const exists = prev.groupOrders.some(
+          (order) => order.id === result.order.id,
+        )
+        return {
+          ...prev,
+          groupOrders: exists
+            ? prev.groupOrders.map((order) =>
+                order.id === result.order.id ? result.order : order,
+              )
+            : [result.order, ...prev.groupOrders],
+        }
+      })
+      void refreshPendingApprovals()
+    },
+    [refreshPendingApprovals, setData],
+  )
 
   if (!currentBusiness) {
     return (
@@ -422,6 +448,8 @@ export default function DashboardPage() {
           </div>
         </section>
       )}
+
+      <IncomingInvitations onAccepted={handleInvitationAccepted} />
 
       <section
         aria-label="Ringkasan metrik"

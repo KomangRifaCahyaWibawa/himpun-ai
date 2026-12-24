@@ -11,10 +11,15 @@ import {
 import type {
   ApprovalStatus,
   GroupOrderStatus,
+  InvitationStatus,
   NeedStatus,
 } from '../../types'
 
-type BadgeStatus = ApprovalStatus | GroupOrderStatus | NeedStatus
+type BadgeStatus =
+  | ApprovalStatus
+  | GroupOrderStatus
+  | InvitationStatus
+  | NeedStatus
 type BadgeTone = 'success' | 'warning' | 'danger' | 'brand' | 'neutral'
 
 const statusConfig: Record<
@@ -39,6 +44,8 @@ const statusConfig: Record<
   open: { label: 'Aktif', tone: 'brand', icon: CircleDot },
   matched: { label: 'Terhubung', tone: 'brand', icon: CircleDot },
   drafted: { label: 'Dalam Draft', tone: 'neutral', icon: FileText },
+  accepted: { label: 'Diterima', tone: 'success', icon: CheckCircle2 },
+  declined: { label: 'Ditolak', tone: 'danger', icon: XCircle },
   cancelled: { label: 'Dibatalkan', tone: 'neutral', icon: XCircle },
 }
 

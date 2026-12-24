@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
     "build": "tsc",
-    "test": "node --import tsx --test test/pricing.test.ts test/phase6.test.ts test/phase7.test.ts",
+    "test": "node --import tsx --test test/pricing.test.ts test/phase6.test.ts test/phase7.test.ts test/phase8.test.ts",
     "start": "node --env-file-if-exists=.env dist/index.js"
   },
   "dependencies": {

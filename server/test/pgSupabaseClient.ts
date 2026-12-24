@@ -89,6 +89,17 @@ const RPC_ARGS: Record<string, Array<{ name: string; type: string }>> = {
     { name: 'order_id', type: 'uuid' },
     { name: 'p_actor_user_id', type: 'uuid' },
   ],
+  accept_group_order_invitation: [
+    { name: 'p_invitation_id', type: 'uuid' },
+    { name: 'p_actor_user_id', type: 'uuid' },
+    { name: 'p_expected_draft_version', type: 'integer' },
+    { name: 'p_supplier_id', type: 'uuid' },
+    { name: 'p_product_id', type: 'uuid' },
+    { name: 'p_total_quantity', type: 'integer' },
+    { name: 'p_total_amount', type: 'integer' },
+    { name: 'p_recommendation', type: 'text' },
+    { name: 'p_items', type: 'jsonb' },
+  ],
 }
 
 export function createPgSupabaseClient(

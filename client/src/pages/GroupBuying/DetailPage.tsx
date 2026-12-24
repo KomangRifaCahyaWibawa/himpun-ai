@@ -16,6 +16,7 @@ import {
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { EmptyState } from '../../components/shared/EmptyState'
+import { OrderInvitationsSection } from '../../components/shared/OrderInvitationsSection'
 import { PageError, PageLoading } from '../../components/shared/PageState'
 import { StatusBadge } from '../../components/shared/StatusBadge'
 import { Button } from '../../components/ui/Button'
@@ -253,6 +254,7 @@ export default function GroupOrderDetailPage() {
     'UMKM'
 
   const ownItem = order.items.find((item) => item.businessId === businessId)
+  const isActiveParticipant = Boolean(ownItem)
   const ownApproval = order.approvals.find(
     (approval) => approval.businessId === businessId,
   )
@@ -386,6 +388,13 @@ export default function GroupOrderDetailPage() {
     }
   }
 
+  const reviseButton = isActiveParticipant ? (
+    <Button variant="secondary" className="mt-2.5 w-full" onClick={openReviseModal}>
+      <FileText className="size-4" aria-hidden="true" />
+      Revisi Draft
+    </Button>
+  ) : null
+
   const shareBox = (
     <div className="rounded-lg border border-line bg-canvas p-3.5">
       <div className="flex items-center justify-between gap-3">
@@ -428,6 +437,7 @@ export default function GroupOrderDetailPage() {
           Periksa Persetujuan
           <ArrowRight className="size-4" aria-hidden="true" />
         </Link>
+        {reviseButton}
         <p className="mt-3 text-xs text-muted">
           {approvedCount} dari {order.approvals.length} peserta sudah
           menyetujui.
@@ -466,6 +476,7 @@ export default function GroupOrderDetailPage() {
             Lihat Keputusan Saya
           </Link>
         )}
+        {reviseButton}
       </section>
     )
   } else if (order.status === 'approved') {
@@ -496,6 +507,7 @@ export default function GroupOrderDetailPage() {
           <Check className="size-4" aria-hidden="true" />
           Finalisasi Pesanan
         </Button>
+        {reviseButton}
         <p className="mt-3 text-xs text-muted">
           Rincian biaya dan peserta tidak berubah setelah difinalisasi.
         </p>
@@ -545,10 +557,12 @@ export default function GroupOrderDetailPage() {
         )}
 
         <div className="mt-4 flex flex-col gap-2.5">
-          <Button className="w-full" onClick={openReviseModal}>
-            <FileText className="size-4" aria-hidden="true" />
-            Revisi Draft
-          </Button>
+          {isActiveParticipant && (
+            <Button className="w-full" onClick={openReviseModal}>
+              <FileText className="size-4" aria-hidden="true" />
+              Revisi Draft
+            </Button>
+          )}
           <Link
             to={
               order.productId
@@ -905,6 +919,14 @@ export default function GroupOrderDetailPage() {
               })}
             </ul>
           </section>
+
+          {isActiveParticipant && order.status !== 'finalized' && (
+            <OrderInvitationsSection
+              orderId={order.id}
+              orderNumber={order.orderNumber}
+              unit={unit}
+            />
+          )}
         </div>
 
         <div className="order-1 min-w-0 space-y-6 lg:order-2">
@@ -1051,6 +1073,18 @@ export default function GroupOrderDetailPage() {
         }
       >
         <div className="space-y-4">
+          <div className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm leading-relaxed text-amber-900">
+            <TriangleAlert
+              className="mt-0.5 size-4 shrink-0"
+              aria-hidden="true"
+            />
+            <p>
+              Menyimpan revisi membatalkan seluruh persetujuan sebelumnya—
+              termasuk persetujuan yang sudah diberikan. Draft menjadi versi
+              baru dan semua peserta wajib menyetujui ulang sebelum pesanan
+              dapat difinalisasi.
+            </p>
+          </div>
           <p className="text-sm leading-relaxed text-muted">
             Harga dan total dihitung ulang backend dari harga tier supplier.
             Peserta tidak dihapus otomatis; ubah jumlah hanya bila memang

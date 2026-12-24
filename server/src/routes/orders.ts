@@ -1,5 +1,10 @@
 import { Router } from 'express'
 import {
+  getInvitationCandidates,
+  getOrderInvitations,
+  postInvitation,
+} from '../controllers/invitationController.js'
+import {
   getGroupOrderById,
   getGroupOrderItemsByOrderId,
   getGroupOrders,
@@ -11,7 +16,9 @@ import { authenticate, requireCompleteProfile } from '../middleware/auth.js'
 import { validate } from '../middleware/validate.js'
 import {
   createGroupOrderBodySchema,
+  createInvitationBodySchema,
   idParamSchema,
+  invitationCandidateQuerySchema,
   reviseGroupOrderBodySchema,
 } from '../types/schemas.js'
 
@@ -24,6 +31,21 @@ ordersRouter.get(
   '/:id/items',
   validate({ params: idParamSchema }),
   getGroupOrderItemsByOrderId,
+)
+ordersRouter.get(
+  '/:id/invitation-candidates',
+  validate({ params: idParamSchema, query: invitationCandidateQuerySchema }),
+  getInvitationCandidates,
+)
+ordersRouter.get(
+  '/:id/invitations',
+  validate({ params: idParamSchema }),
+  getOrderInvitations,
+)
+ordersRouter.post(
+  '/:id/invitations',
+  validate({ params: idParamSchema, body: createInvitationBodySchema }),
+  postInvitation,
 )
 ordersRouter.post(
   '/:id/finalize',

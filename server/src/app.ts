@@ -6,6 +6,7 @@ import { agentRouter } from './routes/agent.js'
 import { approvalsRouter } from './routes/approvals.js'
 import { authRouter } from './routes/auth.js'
 import { businessesRouter } from './routes/businesses.js'
+import { invitationsRouter } from './routes/invitations.js'
 import { needsRouter } from './routes/needs.js'
 import { ordersRouter } from './routes/orders.js'
 import { productsRouter } from './routes/products.js'
@@ -32,6 +33,7 @@ export function createApp() {
   app.use('/api/supplier-prices', supplierPricesRouter)
   app.use('/api/needs', needsRouter)
   app.use('/api/group-orders', ordersRouter)
+  app.use('/api/invitations', invitationsRouter)
   app.use('/api/approvals', approvalsRouter)
   app.use('/api/agent', agentRouter)
 

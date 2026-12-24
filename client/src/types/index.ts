@@ -4,6 +4,12 @@ export type NeedStatus = 'open' | 'matched' | 'drafted' | 'cancelled'
 
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected'
 
+export type InvitationStatus =
+  | 'pending'
+  | 'accepted'
+  | 'declined'
+  | 'cancelled'
+
 export type GroupOrderStatus =
   | 'draft'
   | 'pending_approval'
@@ -189,6 +195,44 @@ export interface GroupOrder {
   approvals: Approval[]
   createdAt: string
   updatedAt: string
+}
+
+export interface InvitationCandidate {
+  id: string
+  name: string
+  businessType: string
+}
+
+export interface GroupOrderInvitation {
+  id: string
+  groupOrderId: string
+  orderNumber: string
+  status: InvitationStatus
+  message: string | null
+  acceptedQuantity: number | null
+  inviterBusinessId: string
+  inviterBusinessName: string | null
+  inviterUserName: string | null
+  inviteeBusinessId: string
+  inviteeBusinessName: string | null
+  productId: string | null
+  productName: string | null
+  productUnit: string | null
+  supplierId: string
+  supplierName: string | null
+  draftVersion: number
+  groupOrderStatus: GroupOrderStatus
+  totalQuantity: number
+  totalAmount: number
+  unitPrice: number | null
+  respondedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface InvitationAcceptResult {
+  invitation: GroupOrderInvitation
+  order: GroupOrder
 }
 
 export interface AgentStep {
