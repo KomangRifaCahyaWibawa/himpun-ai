@@ -12,10 +12,7 @@ import {
   type GroupOrderDto,
   type ProfileDto,
 } from '../utils/mappers.js'
-import {
-  getGroupOrder,
-  loadOrdersHydrated,
-} from './orderService.js'
+import { loadOrdersHydrated } from './orderService.js'
 
 export interface ApprovalSummaryDto {
   id: string
@@ -209,62 +206,6 @@ export async function getApprovalDetail(
   return {
     approval: hydratedApproval ?? mapApproval(approval),
     order,
-  }
-}
-
-export interface ApprovalStatusDto {
-  groupOrderId: string
-  status: GroupOrderStatus
-  draftVersion: number
-  participantCount: number
-  approvalCount: number
-  approvedCount: number
-  pendingCount: number
-  rejectedCount: number
-  allApproved: boolean
-  canFinalize: boolean
-}
-
-export async function getApprovalStatus(
-  userClient: SupabaseClient,
-  orderId: string,
-): Promise<ApprovalStatusDto> {
-  const order = await getGroupOrder(userClient, orderId)
-  const participantBusinessIds = new Set(
-    order.items.map((item) => item.businessId),
-  )
-  const approvedBusinessIds = new Set(
-    order.approvals
-      .filter((approval) => approval.status === 'approved')
-      .map((approval) => approval.businessId),
-  )
-  const approvedCount = order.approvals.filter(
-    (approval) => approval.status === 'approved',
-  ).length
-  const pendingCount = order.approvals.filter(
-    (approval) => approval.status === 'pending',
-  ).length
-  const rejectedCount = order.approvals.filter(
-    (approval) => approval.status === 'rejected',
-  ).length
-  const allApproved =
-    participantBusinessIds.size > 0 &&
-    order.approvals.length === participantBusinessIds.size &&
-    pendingCount === 0 &&
-    rejectedCount === 0 &&
-    [...participantBusinessIds].every((id) => approvedBusinessIds.has(id))
-
-  return {
-    groupOrderId: order.id,
-    status: order.status,
-    draftVersion: order.draftVersion,
-    participantCount: participantBusinessIds.size,
-    approvalCount: order.approvals.length,
-    approvedCount,
-    pendingCount,
-    rejectedCount,
-    allApproved,
-    canFinalize: order.status === 'approved' && allApproved,
   }
 }
 

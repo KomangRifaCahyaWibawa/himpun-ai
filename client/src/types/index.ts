@@ -174,19 +174,6 @@ export interface ApprovalDetail {
   order: GroupOrder
 }
 
-export interface ApprovalStatusSummary {
-  groupOrderId: string
-  status: GroupOrderStatus
-  draftVersion: number
-  participantCount: number
-  approvalCount: number
-  approvedCount: number
-  pendingCount: number
-  rejectedCount: number
-  allApproved: boolean
-  canFinalize: boolean
-}
-
 export interface GroupOrder {
   id: string
   orderNumber: string

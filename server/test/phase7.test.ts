@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import test, { after, before } from 'node:test'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { PGlite } from '@electric-sql/pglite'
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
 import { mapGroupOrder, type ProfileDto } from '../src/utils/mappers.js'
+import { AppError } from '../src/utils/errors.js'
 import type { ApprovalRow, GroupOrderRow } from '../src/types/index.js'
+import { createPgSupabaseClient } from './pgSupabaseClient.js'
 
 const B1 = '11111111-0000-4000-8000-000000000001'
 const B2 = '11111111-0000-4000-8000-000000000002'
@@ -70,6 +72,19 @@ async function expectDbError(
   await assert.rejects(action, (error: unknown) => {
     const message = error instanceof Error ? error.message : String(error)
     assert.match(message, pattern)
+    return true
+  })
+}
+
+async function expectAppError(
+  action: () => Promise<unknown>,
+  status: number,
+  code: string,
+): Promise<void> {
+  await assert.rejects(action, (error: unknown) => {
+    assert.ok(error instanceof AppError)
+    assert.equal(error.status, status)
+    assert.equal(error.code, code)
     return true
   })
 }
@@ -177,12 +192,44 @@ async function respondToApproval(
   return parseJson(rows[0].result)
 }
 
-async function finalizeOrder(orderId: string): Promise<GroupOrderRow> {
+async function finalizeOrder(
+  orderId: string,
+  actorUserId: string,
+): Promise<GroupOrderRow> {
   const { rows } = await pg.query<{ result: unknown }>(
-    'select public.finalize_group_order($1::uuid) as result',
-    [orderId],
+    'select public.finalize_group_order($1::uuid, $2::uuid) as result',
+    [orderId, actorUserId],
   )
   return parseJson(rows[0].result)
+}
+
+async function profileFor(userId: string): Promise<ProfileDto> {
+  const { rows } = await pg.query<{
+    id: string
+    email: string
+    full_name: string
+    role: ProfileDto['role']
+    business_id: string
+    created_at: string | Date
+    updated_at: string | Date
+  }>(
+    `select id, email, full_name, role, business_id, created_at, updated_at
+     from public.users
+     where id = $1`,
+    [userId],
+  )
+  assert.equal(rows.length, 1)
+  const row = rows[0]
+  return {
+    id: row.id,
+    email: row.email,
+    fullName: row.full_name,
+    role: row.role,
+    businessId: row.business_id,
+    business: null,
+    createdAt: new Date(row.created_at).toISOString(),
+    updatedAt: new Date(row.updated_at).toISOString(),
+  }
 }
 
 async function reviseOrder(
@@ -234,22 +281,17 @@ before(async () => {
     create extension if not exists pgcrypto;
   `)
 
-  const baseMigration = await readFile(
-    new URL(
-      '../../supabase/migrations/20261221000001_himpun_schema.sql',
-      import.meta.url,
-    ),
-    'utf8',
+  const migrationsUrl = new URL('../../supabase/migrations/', import.meta.url)
+  const migrationFiles = (await readdir(migrationsUrl))
+    .filter((name) => name.endsWith('.sql'))
+    .sort()
+  assert.ok(
+    migrationFiles.includes('20261224000001_phase7_review_fixes.sql'),
+    'migrasi review fixes Phase 7 harus dimuat',
   )
-  const phase7Migration = await readFile(
-    new URL(
-      '../../supabase/migrations/20261223000001_phase7_approval_loop.sql',
-      import.meta.url,
-    ),
-    'utf8',
-  )
-  await pg.exec(baseMigration)
-  await pg.exec(phase7Migration)
+  for (const file of migrationFiles) {
+    await pg.exec(await readFile(new URL(file, migrationsUrl), 'utf8'))
+  }
 
   await pg.exec(`
     insert into public.businesses (id, name, owner_name, business_type, address)
@@ -295,6 +337,14 @@ before(async () => {
       ('${SUPPLIER_1}', '${PRODUCT_ID}', 400, 599, 800),
       ('${SUPPLIER_2}', '${PRODUCT_ID}', 100, 999, 820);
   `)
+
+  process.env.SUPABASE_URL ??= 'http://localhost:54321'
+  process.env.SUPABASE_ANON_KEY ??= 'test-anon-key'
+  process.env.SUPABASE_SERVICE_ROLE_KEY ??= 'test-service-role-key'
+  process.env.GEMINI_API_KEY ??= 'test-gemini-key'
+  process.env.GEMINI_MODEL ??= 'test-gemini-model'
+  const { getAdminClient } = await import('../src/config/supabase.js')
+  Object.assign(getAdminClient(), createPgSupabaseClient(pg))
 })
 
 after(async () => {
@@ -335,7 +385,7 @@ test('A. semua peserta setuju -> approved dan dapat difinalisasi', async () => {
   assert.equal(third.draftVersion, 1)
   assert.equal((await getOrder(orderId)).status, 'approved')
 
-  const finalized = await finalizeOrder(orderId)
+  const finalized = await finalizeOrder(orderId, U1)
   assert.equal(finalized.status, 'finalized')
   assert.equal((await getOrder(orderId)).status, 'finalized')
 
@@ -367,7 +417,7 @@ test('B. 2/3 peserta setuju -> tetap pending_approval dan finalisasi ditolak', a
   assert.equal(result.groupOrderStatus, 'pending_approval')
   assert.equal((await getOrder(orderId)).status, 'pending_approval')
 
-  await expectDbError(() => finalizeOrder(orderId), /GROUP_ORDER_NOT_APPROVED/)
+  await expectDbError(() => finalizeOrder(orderId, U1), /GROUP_ORDER_NOT_APPROVED/)
   assert.equal((await getOrder(orderId)).status, 'pending_approval')
 
   const stored = await approvalsFor(orderId)
@@ -407,7 +457,7 @@ test('C. penolakan -> rejected, alasan tersimpan, finalisasi diblokir', async ()
   assert.equal(rejectedRow.approver_user_id, U2)
   assert.ok(rejectedRow.responded_at)
 
-  await expectDbError(() => finalizeOrder(orderId), /GROUP_ORDER_NOT_APPROVED/)
+  await expectDbError(() => finalizeOrder(orderId, U1), /GROUP_ORDER_NOT_APPROVED/)
   assert.equal((await getOrder(orderId)).status, 'rejected')
 
   await expectDbError(
@@ -564,12 +614,12 @@ test('E. revisi draft menginvalidasi persetujuan lama dan semua harus menyetujui
 
   next = await respondToApproval(approvalFor(v2, B2).id, U2, 'approved')
   assert.equal(next.groupOrderStatus, 'pending_approval')
-  await expectDbError(() => finalizeOrder(orderId), /GROUP_ORDER_NOT_APPROVED/)
+  await expectDbError(() => finalizeOrder(orderId, U1), /GROUP_ORDER_NOT_APPROVED/)
 
   next = await respondToApproval(approvalFor(v2, B3).id, U3, 'approved')
   assert.equal(next.groupOrderStatus, 'approved')
 
-  const finalized = await finalizeOrder(orderId)
+  const finalized = await finalizeOrder(orderId, U1)
   assert.equal(finalized.status, 'finalized')
   assert.equal(finalized.draft_version, 2)
 
@@ -598,12 +648,12 @@ test('F. finalisasi berulang tidak membuat finalisasi atau data ganda', async ()
     )
   }
 
-  const first = await finalizeOrder(orderId)
+  const first = await finalizeOrder(orderId, U1)
   assert.equal(first.status, 'finalized')
   const afterFirst = await getOrder(orderId)
 
   await expectDbError(
-    () => finalizeOrder(orderId),
+    () => finalizeOrder(orderId, U1),
     /GROUP_ORDER_ALREADY_FINALIZED/,
   )
   const afterSecond = await getOrder(orderId)
@@ -725,4 +775,313 @@ test('mapper hanya menampilkan approval versi draft saat ini', () => {
   assert.deepEqual(order.approvals.map((item) => item.id), [approvalV2.id])
   assert.equal(order.approvals[0].draftVersion, 2)
   assert.equal(order.approvals[0].approverUserId, U2)
+})
+
+async function itemSnapshot(orderId: string) {
+  const { rows } = await pg.query<{
+    id: string
+    business_id: string
+    product_id: string
+    quantity: number
+    unit_price: number
+    subtotal: number
+  }>(
+    `select id, business_id, product_id, quantity, unit_price, subtotal
+     from public.group_order_items
+     where group_order_id = $1
+     order by id`,
+    [orderId],
+  )
+  return rows
+}
+
+test('H. RPC revisi menolak subset, tambahan, dan duplikat tanpa mengubah draft', async () => {
+  const orderId = await createPendingOrder(
+    [
+      { businessId: B1, quantity: 200 },
+      { businessId: B2, quantity: 150 },
+      { businessId: B3, quantity: 150 },
+    ],
+    800,
+  )
+  const beforeOrder = await getOrder(orderId)
+  const beforeItems = await itemSnapshot(orderId)
+  const beforeApprovals = await approvalsFor(orderId)
+
+  const makeItem = (businessId: string, quantity: number): ReviseItem => ({
+    businessId,
+    productId: PRODUCT_ID,
+    quantity,
+    unitPrice: 820,
+    subtotal: quantity * 820,
+  })
+
+  const attempts: Array<{
+    totalQuantity: number
+    totalAmount: number
+    items: ReviseItem[]
+  }> = [
+    {
+      // Menghapus peserta B1 (subset).
+      totalQuantity: 300,
+      totalAmount: 300 * 820,
+      items: [makeItem(B2, 150), makeItem(B3, 150)],
+    },
+    {
+      // Menambah bisnis luar B4.
+      totalQuantity: 600,
+      totalAmount: 600 * 820,
+      items: [
+        makeItem(B1, 200),
+        makeItem(B2, 150),
+        makeItem(B3, 150),
+        makeItem(B4, 100),
+      ],
+    },
+    {
+      // Duplikat businessId.
+      totalQuantity: 500,
+      totalAmount: 500 * 820,
+      items: [makeItem(B1, 200), makeItem(B1, 150), makeItem(B2, 150)],
+    },
+  ]
+
+  for (const attempt of attempts) {
+    await expectDbError(
+      () =>
+        reviseOrder(
+          orderId,
+          U1,
+          SUPPLIER_2,
+          attempt.totalQuantity,
+          attempt.totalAmount,
+          attempt.items,
+        ),
+      /INVALID_REVISION/,
+    )
+  }
+
+  assert.deepEqual(await getOrder(orderId), beforeOrder)
+  assert.deepEqual(await itemSnapshot(orderId), beforeItems)
+  assert.deepEqual(await approvalsFor(orderId), beforeApprovals)
+})
+
+test('I. RPC finalisasi menolak non-peserta dan admin non-peserta, peserta valid berhasil, ulang ditolak', async () => {
+  const orderId = await createPendingOrder(
+    [
+      { businessId: B1, quantity: 200 },
+      { businessId: B2, quantity: 150 },
+      { businessId: B3, quantity: 150 },
+    ],
+    800,
+  )
+  const approvals = await approvalsFor(orderId)
+  for (const businessId of [B1, B2, B3]) {
+    await respondToApproval(
+      approvalFor(approvals, businessId).id,
+      USER_BY_BUSINESS[businessId],
+      'approved',
+    )
+  }
+  assert.equal((await getOrder(orderId)).status, 'approved')
+
+  await expectDbError(() => finalizeOrder(orderId, U4), /FORBIDDEN/)
+  await expectDbError(() => finalizeOrder(orderId, UADMIN), /FORBIDDEN/)
+  await expectDbError(() => finalizeOrder(orderId, randomUUID()), /FORBIDDEN/)
+  assert.equal((await getOrder(orderId)).status, 'approved')
+
+  const finalized = await finalizeOrder(orderId, U1)
+  assert.equal(finalized.status, 'finalized')
+  await expectDbError(
+    () => finalizeOrder(orderId, U1),
+    /GROUP_ORDER_ALREADY_FINALIZED/,
+  )
+})
+
+test('J. service respondApproval menolak approval milik bisnis lain dengan 403', async () => {
+  const { respondApproval } = await import('../src/services/approvalService.js')
+  const orderId = await createPendingOrder(
+    [
+      { businessId: B1, quantity: 100 },
+      { businessId: B2, quantity: 100 },
+    ],
+    820,
+  )
+  const approvalB1 = approvalFor(await approvalsFor(orderId), B1)
+  const u2 = await profileFor(U2)
+
+  await expectAppError(
+    () => respondApproval(u2, approvalB1.id, { decision: 'approved' }),
+    403,
+    'FORBIDDEN',
+  )
+  assert.equal(approvalFor(await approvalsFor(orderId), B1).status, 'pending')
+  assert.equal((await getOrder(orderId)).status, 'pending_approval')
+})
+
+test('K. service reviseGroupOrder menolak peserta dihapus, ditambah, dan duplikat dengan 422', async () => {
+  const { reviseGroupOrder } = await import('../src/services/orderService.js')
+  const orderId = await createPendingOrder(
+    [
+      { businessId: B1, quantity: 200 },
+      { businessId: B2, quantity: 150 },
+      { businessId: B3, quantity: 150 },
+    ],
+    800,
+  )
+  const userClient = createPgSupabaseClient(pg, { userId: U1 })
+  const profile = await profileFor(U1)
+  const beforeOrder = await getOrder(orderId)
+  const beforeItems = await itemSnapshot(orderId)
+  const beforeApprovals = await approvalsFor(orderId)
+
+  const revisions = [
+    {
+      supplierId: SUPPLIER_2,
+      items: [
+        { businessId: B2, quantity: 150 },
+        { businessId: B3, quantity: 150 },
+      ],
+    },
+    {
+      supplierId: SUPPLIER_2,
+      items: [
+        { businessId: B1, quantity: 200 },
+        { businessId: B2, quantity: 150 },
+        { businessId: B3, quantity: 150 },
+        { businessId: B4, quantity: 100 },
+      ],
+    },
+    {
+      supplierId: SUPPLIER_2,
+      items: [
+        { businessId: B1, quantity: 200 },
+        { businessId: B1, quantity: 150 },
+        { businessId: B2, quantity: 150 },
+      ],
+    },
+  ]
+
+  for (const revision of revisions) {
+    await expectAppError(
+      () => reviseGroupOrder(userClient, profile, orderId, revision),
+      422,
+      'INVALID_REVISION',
+    )
+  }
+
+  assert.deepEqual(await getOrder(orderId), beforeOrder)
+  assert.deepEqual(await itemSnapshot(orderId), beforeItems)
+  assert.deepEqual(await approvalsFor(orderId), beforeApprovals)
+})
+
+test('L. service finalizeGroupOrder menolak non-peserta dengan 403 dan peserta valid berhasil', async () => {
+  const { respondApproval } = await import('../src/services/approvalService.js')
+  const { finalizeGroupOrder } = await import('../src/services/orderService.js')
+  const orderId = await createPendingOrder(
+    [
+      { businessId: B1, quantity: 200 },
+      { businessId: B2, quantity: 150 },
+      { businessId: B3, quantity: 150 },
+    ],
+    800,
+  )
+  const approvals = await approvalsFor(orderId)
+  for (const businessId of [B1, B2, B3]) {
+    const userId = USER_BY_BUSINESS[businessId]
+    await respondApproval(await profileFor(userId), approvalFor(approvals, businessId).id, {
+      decision: 'approved',
+    })
+  }
+  assert.equal((await getOrder(orderId)).status, 'approved')
+
+  const [u1, u4, uadmin] = await Promise.all([
+    profileFor(U1),
+    profileFor(U4),
+    profileFor(UADMIN),
+  ])
+  const u4Client = createPgSupabaseClient(pg, { userId: U4 })
+  await expectAppError(
+    () => finalizeGroupOrder(u4Client, u4, orderId),
+    403,
+    'FORBIDDEN',
+  )
+  const adminClient = createPgSupabaseClient(pg, { userId: UADMIN })
+  await expectAppError(
+    () => finalizeGroupOrder(adminClient, uadmin, orderId),
+    403,
+    'FORBIDDEN',
+  )
+  assert.equal((await getOrder(orderId)).status, 'approved')
+
+  const u1Client = createPgSupabaseClient(pg, { userId: U1 })
+  const finalized = await finalizeGroupOrder(u1Client, u1, orderId)
+  assert.equal(finalized.status, 'finalized')
+  await expectAppError(
+    () => finalizeGroupOrder(u1Client, u1, orderId),
+    409,
+    'GROUP_ORDER_ALREADY_FINALIZED',
+  )
+})
+
+test('M. akun UMKM baru dapat membuat need, draft, lalu melihat dan membuka approval sendiri', async () => {
+  const { completeProfile } = await import('../src/services/profileService.js')
+  const { createNeed } = await import('../src/services/needService.js')
+  const { createGroupOrderDraft } = await import('../src/services/orderService.js')
+  const { listApprovals, getApprovalDetail } = await import(
+    '../src/services/approvalService.js'
+  )
+
+  const newUserId = randomUUID()
+  const email = `baru-${newUserId.slice(0, 8)}@test.local`
+  await pg.query('insert into auth.users (id, email) values ($1, $2)', [
+    newUserId,
+    email,
+  ])
+
+  const completed = await completeProfile(
+    { id: newUserId, email },
+    {
+      ownerName: 'Pemilik Baru',
+      businessName: 'UMKM Baru',
+      businessType: 'Kuliner',
+      address: 'Alamat Baru',
+    },
+  )
+  assert.equal(completed.created, true)
+  const profile = completed.profile
+  assert.notEqual(profile.businessId, B1)
+
+  const userClient = createPgSupabaseClient(pg, { userId: newUserId })
+  const need = await createNeed(userClient, profile, {
+    productId: PRODUCT_ID,
+    quantity: 150,
+    note: 'Kebutuhan uji akun baru.',
+  })
+  assert.equal(need.businessId, profile.businessId)
+  assert.equal(need.status, 'open')
+
+  const draft = await createGroupOrderDraft(userClient, profile, {
+    productId: PRODUCT_ID,
+    needIds: [need.id],
+  })
+  assert.equal(draft.status, 'pending_approval')
+  assert.equal(draft.items.length, 1)
+  assert.equal(draft.items[0].businessId, profile.businessId)
+  assert.equal(draft.approvals.length, 1)
+
+  const approvals = await listApprovals(userClient)
+  assert.equal(approvals.length, 1)
+  const own = approvals[0]
+  assert.equal(own.groupOrderId, draft.id)
+  assert.equal(own.businessId, profile.businessId)
+  assert.equal(own.groupOrder?.id, draft.id)
+  assert.equal(own.groupOrder?.status, 'pending_approval')
+
+  const detail = await getApprovalDetail(userClient, own.id)
+  assert.equal(detail.approval.id, own.id)
+  assert.equal(detail.approval.businessId, profile.businessId)
+  assert.equal(detail.order.id, draft.id)
+  assert.equal(detail.order.items.length, 1)
+  assert.equal(detail.order.items[0].businessId, profile.businessId)
 })

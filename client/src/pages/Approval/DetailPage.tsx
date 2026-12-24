@@ -12,7 +12,7 @@ import {
   TriangleAlert,
   XCircle,
 } from 'lucide-react'
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { EmptyState } from '../../components/shared/EmptyState'
 import { PageError, PageLoading } from '../../components/shared/PageState'
@@ -50,6 +50,8 @@ const emptyDetail: ApprovalDetailData = {
   order: null,
   product: null,
 }
+
+const AUTO_REFRESH_MIN_INTERVAL_MS = 5000
 
 const backLinkClassName =
   '-ml-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-muted transition-colors hover:bg-surface hover:text-brand-dark'
@@ -89,6 +91,27 @@ export default function ApprovalDetailPage() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const lastAutoRefreshRef = useRef(0)
+  const isPendingApproval = data.order?.status === 'pending_approval'
+
+  useEffect(() => {
+    if (!isPendingApproval || modal !== null) return
+
+    const refreshOnReturn = () => {
+      if (document.visibilityState !== 'visible') return
+      const now = Date.now()
+      if (now - lastAutoRefreshRef.current < AUTO_REFRESH_MIN_INTERVAL_MS) return
+      lastAutoRefreshRef.current = now
+      void reload()
+    }
+
+    window.addEventListener('focus', refreshOnReturn)
+    document.addEventListener('visibilitychange', refreshOnReturn)
+    return () => {
+      window.removeEventListener('focus', refreshOnReturn)
+      document.removeEventListener('visibilitychange', refreshOnReturn)
+    }
+  }, [isPendingApproval, modal, reload])
 
   const backLink = (
     <Link to="/app/approvals" className={backLinkClassName}>

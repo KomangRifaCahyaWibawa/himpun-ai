@@ -1,6 +1,5 @@
 import { Router } from 'express'
 import {
-  getGroupOrderApprovalStatus,
   getGroupOrderById,
   getGroupOrderItemsByOrderId,
   getGroupOrders,
@@ -25,11 +24,6 @@ ordersRouter.get(
   '/:id/items',
   validate({ params: idParamSchema }),
   getGroupOrderItemsByOrderId,
-)
-ordersRouter.get(
-  '/:id/approval-status',
-  validate({ params: idParamSchema }),
-  getGroupOrderApprovalStatus,
 )
 ordersRouter.post(
   '/:id/finalize',

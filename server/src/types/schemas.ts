@@ -99,12 +99,7 @@ export const reviseGroupOrderBodySchema = z
           .strict(),
       )
       .min(1)
-      .max(100)
-      .refine(
-        (items) =>
-          new Set(items.map((item) => item.businessId)).size === items.length,
-        { message: 'Daftar peserta tidak boleh duplikat.' },
-      ),
+      .max(100),
   })
   .strict()
 

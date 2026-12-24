@@ -442,6 +442,13 @@ function mapFinalizeError(error: {
       'Group order tidak ditemukan.',
     )
   }
+  if (message.includes('FORBIDDEN') || error.code === '42501') {
+    return new AppError(
+      403,
+      'FORBIDDEN',
+      'Hanya peserta group order yang dapat memfinalisasi pesanan ini.',
+    )
+  }
   if (message.includes('GROUP_ORDER_ALREADY_FINALIZED')) {
     return new AppError(
       409,
@@ -488,31 +495,12 @@ export async function finalizeGroupOrder(
   const admin = getAdminClient()
   await assertOrderAccess(userClient, admin, orderId)
 
-  // Only a participant UMKM may finalize, and the business id comes from the
-  // authenticated profile, never from the request body.
-  const { data: participantItem, error: participantError } = await userClient
-    .from('group_order_items')
-    .select('id')
-    .eq('group_order_id', orderId)
-    .eq('business_id', profile.businessId)
-    .limit(1)
-    .maybeSingle()
-
-  if (participantError) {
-    throw mapDatabaseError(participantError, 'Gagal memeriksa peserta order.')
-  }
-  if (!participantItem) {
-    throw new AppError(
-      403,
-      'FORBIDDEN',
-      'Hanya peserta group order yang dapat memfinalisasi pesanan ini.',
-    )
-  }
-
   // finalize_group_order is executable by service_role only; it locks the
-  // order row and revalidates status, totals, and approvals inside PostgreSQL.
+  // order row, checks the actor's participation, and revalidates status,
+  // totals, and approvals inside PostgreSQL.
   const { error: finalizeError } = await admin.rpc('finalize_group_order', {
     order_id: orderId,
+    p_actor_user_id: profile.id,
   })
 
   if (finalizeError) {
@@ -567,7 +555,7 @@ function mapReviseError(error: {
     return new AppError(
       422,
       'INVALID_REVISION',
-      'Data revisi draft tidak konsisten dengan perhitungan backend.',
+      'Revisi draft tidak valid: peserta harus sama persis dengan draft saat ini, dan jumlah serta harga harus sesuai perhitungan backend.',
     )
   }
   return mapDatabaseError(error, 'Gagal merevisi draft group order.')
@@ -622,7 +610,16 @@ export async function reviseGroupOrder(
   }
   const product = productData as ProductRow
 
-  const businessIds = [...new Set(input.items.map((item) => item.businessId))]
+  const rawBusinessIds = input.items.map((item) => item.businessId)
+  const businessIds = [...new Set(rawBusinessIds)]
+  if (businessIds.length !== rawBusinessIds.length) {
+    throw new AppError(
+      422,
+      'INVALID_REVISION',
+      'Daftar peserta revisi tidak boleh duplikat.',
+    )
+  }
+
   const { data: businessesData, error: businessesError } = await admin
     .from('businesses')
     .select('id')

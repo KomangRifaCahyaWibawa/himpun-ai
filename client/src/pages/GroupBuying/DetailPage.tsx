@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   TriangleAlert,
 } from 'lucide-react'
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { EmptyState } from '../../components/shared/EmptyState'
 import { PageError, PageLoading } from '../../components/shared/PageState'
@@ -40,6 +40,8 @@ interface GroupOrderDetailData {
 }
 
 const emptyDetail: GroupOrderDetailData = { order: null, product: null }
+
+const AUTO_REFRESH_MIN_INTERVAL_MS = 5000
 
 const backLinkClassName =
   '-ml-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-muted transition-colors hover:bg-surface hover:text-brand-dark'
@@ -82,6 +84,27 @@ export default function GroupOrderDetailPage() {
   const [reviseError, setReviseError] = useState<string | null>(null)
   const [revising, setRevising] = useState(false)
   const [revisionNotice, setRevisionNotice] = useState<string | null>(null)
+  const lastAutoRefreshRef = useRef(0)
+  const isPendingApproval = data.order?.status === 'pending_approval'
+
+  useEffect(() => {
+    if (!isPendingApproval || finalizeOpen || reviseOpen) return
+
+    const refreshOnReturn = () => {
+      if (document.visibilityState !== 'visible') return
+      const now = Date.now()
+      if (now - lastAutoRefreshRef.current < AUTO_REFRESH_MIN_INTERVAL_MS) return
+      lastAutoRefreshRef.current = now
+      void reload()
+    }
+
+    window.addEventListener('focus', refreshOnReturn)
+    document.addEventListener('visibilitychange', refreshOnReturn)
+    return () => {
+      window.removeEventListener('focus', refreshOnReturn)
+      document.removeEventListener('visibilitychange', refreshOnReturn)
+    }
+  }, [isPendingApproval, finalizeOpen, reviseOpen, reload])
 
   const backLink = (
     <Link to="/app/group-orders" className={backLinkClassName}>

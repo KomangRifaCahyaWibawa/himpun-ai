@@ -1,5 +1,4 @@
 import type { Request, Response } from 'express'
-import { getApprovalStatus } from '../services/approvalService.js'
 import {
   createGroupOrderDraft,
   finalizeGroupOrder,
@@ -36,15 +35,6 @@ export async function getGroupOrderItemsByOrderId(
 ) {
   const { id } = req.validated.params as { id: string }
   const data = await getGroupOrderItems(req.supabase!, id)
-  res.json({ data })
-}
-
-export async function getGroupOrderApprovalStatus(
-  req: Request,
-  res: Response,
-) {
-  const { id } = req.validated.params as { id: string }
-  const data = await getApprovalStatus(req.supabase!, id)
   res.json({ data })
 }
 
