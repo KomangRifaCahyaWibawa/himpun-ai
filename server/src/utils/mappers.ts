@@ -256,6 +256,8 @@ export interface ApprovalDto {
   groupOrderId: string
   businessId: string
   businessName: string | null
+  draftVersion: number
+  approverUserId: string | null
   status: ApprovalRow['status']
   rejectionReason: string | null
   respondedAt: string | null
@@ -269,6 +271,8 @@ export function mapApproval(row: ApprovalWithBusinessRow): ApprovalDto {
     groupOrderId: row.group_order_id,
     businessId: row.business_id,
     businessName: oneEmbedded(row.business)?.name ?? null,
+    draftVersion: row.draft_version,
+    approverUserId: row.approver_user_id,
     status: row.status,
     rejectionReason: row.rejection_reason,
     respondedAt: row.responded_at,
@@ -287,6 +291,7 @@ export interface GroupOrderDto {
   id: string
   orderNumber: string
   status: GroupOrderRow['status']
+  draftVersion: number
   productId: string | null
   supplierId: string
   supplier: SupplierDto | null
@@ -305,6 +310,7 @@ export function mapGroupOrder(row: GroupOrderWithRelationsRow): GroupOrderDto {
     .map(mapGroupOrderItem)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
   const approvals = (row.approvals ?? [])
+    .filter((approval) => approval.draft_version === row.draft_version)
     .map(mapApproval)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
 
@@ -312,6 +318,7 @@ export function mapGroupOrder(row: GroupOrderWithRelationsRow): GroupOrderDto {
     id: row.id,
     orderNumber: row.order_number,
     status: row.status,
+    draftVersion: row.draft_version,
     productId: items[0]?.productId ?? null,
     supplierId: row.supplier_id,
     supplier: supplier ? mapSupplier(supplier) : null,

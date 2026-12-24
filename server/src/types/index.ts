@@ -89,6 +89,7 @@ export interface GroupOrderRow {
   id: string
   order_number: string
   status: GroupOrderStatus
+  draft_version: number
   total_quantity: number
   total_amount: number
   supplier_id: string
@@ -112,6 +113,8 @@ export interface ApprovalRow {
   id: string
   group_order_id: string
   business_id: string
+  draft_version: number
+  approver_user_id: string | null
   status: ApprovalStatus
   rejection_reason: string | null
   responded_at: string | null

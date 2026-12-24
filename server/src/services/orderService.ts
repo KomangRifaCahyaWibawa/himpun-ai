@@ -9,7 +9,10 @@ import type {
   SupplierPriceRow,
   SupplierRow,
 } from '../types/index.js'
-import type { CreateGroupOrderBody } from '../types/schemas.js'
+import type {
+  CreateGroupOrderBody,
+  ReviseGroupOrderBody,
+} from '../types/schemas.js'
 import { AppError, mapDatabaseError } from '../utils/errors.js'
 import {
   mapGroupOrder,
@@ -23,7 +26,7 @@ import {
 } from './pricingService.js'
 
 const ORDER_HYDRATE_SELECT =
-  '*, supplier:suppliers(id, name, description, created_at, updated_at), items:group_order_items(id, group_order_id, business_id, product_id, quantity, unit_price, subtotal, created_at, business:businesses(name), product:products(name, unit)), approvals:approvals(id, group_order_id, business_id, status, rejection_reason, responded_at, created_at, updated_at, business:businesses(name))'
+  '*, supplier:suppliers(id, name, description, created_at, updated_at), items:group_order_items(id, group_order_id, business_id, product_id, quantity, unit_price, subtotal, created_at, business:businesses(name), product:products(name, unit)), approvals:approvals(id, group_order_id, business_id, draft_version, approver_user_id, status, rejection_reason, responded_at, created_at, updated_at, business:businesses(name))'
 
 interface OrderHydrateRow extends GroupOrderRow {
   supplier?: SupplierRow | SupplierRow[] | null
@@ -378,6 +381,7 @@ export async function createGroupOrderDraft(
     pricing.items.map((item) => ({
       group_order_id: order.id,
       business_id: item.businessId,
+      draft_version: order.draft_version,
       status: 'pending',
     })),
   )
@@ -436,6 +440,13 @@ function mapFinalizeError(error: {
       404,
       'GROUP_ORDER_NOT_FOUND',
       'Group order tidak ditemukan.',
+    )
+  }
+  if (message.includes('GROUP_ORDER_ALREADY_FINALIZED')) {
+    return new AppError(
+      409,
+      'GROUP_ORDER_ALREADY_FINALIZED',
+      'Group order sudah difinalisasi sebelumnya.',
     )
   }
   if (message.includes('GROUP_ORDER_NOT_APPROVED')) {
@@ -517,4 +528,196 @@ export async function finalizeGroupOrder(
     )
   }
   return order
+}
+
+function mapReviseError(error: {
+  code?: string | null
+  message?: string | null
+}): AppError {
+  const message = error.message ?? ''
+
+  if (message.includes('GROUP_ORDER_NOT_FOUND')) {
+    return new AppError(
+      404,
+      'GROUP_ORDER_NOT_FOUND',
+      'Group order tidak ditemukan.',
+    )
+  }
+  if (message.includes('ORDER_ALREADY_FINALIZED')) {
+    return new AppError(
+      409,
+      'ORDER_ALREADY_FINALIZED',
+      'Group order sudah difinalisasi dan tidak dapat direvisi.',
+    )
+  }
+  if (message.includes('PRODUCT_NOT_FOUND')) {
+    return new AppError(404, 'PRODUCT_NOT_FOUND', 'Produk tidak ditemukan.')
+  }
+  if (message.includes('SUPPLIER_NOT_FOUND')) {
+    return new AppError(404, 'SUPPLIER_NOT_FOUND', 'Supplier tidak ditemukan.')
+  }
+  if (message.includes('FORBIDDEN')) {
+    return new AppError(
+      403,
+      'FORBIDDEN',
+      'Hanya peserta group order atau admin yang dapat merevisi draft.',
+    )
+  }
+  if (message.includes('INVALID_REVISION')) {
+    return new AppError(
+      422,
+      'INVALID_REVISION',
+      'Data revisi draft tidak konsisten dengan perhitungan backend.',
+    )
+  }
+  return mapDatabaseError(error, 'Gagal merevisi draft group order.')
+}
+
+export async function reviseGroupOrder(
+  userClient: SupabaseClient,
+  profile: ProfileDto,
+  orderId: string,
+  input: ReviseGroupOrderBody,
+): Promise<GroupOrderDto> {
+  const admin = getAdminClient()
+  const order = await getGroupOrder(userClient, orderId)
+
+  if (
+    profile.role !== 'admin' &&
+    !order.items.some((item) => item.businessId === profile.businessId)
+  ) {
+    throw new AppError(
+      403,
+      'FORBIDDEN',
+      'Hanya peserta group order atau admin yang dapat merevisi draft.',
+    )
+  }
+  if (order.status === 'finalized') {
+    throw new AppError(
+      409,
+      'ORDER_ALREADY_FINALIZED',
+      'Group order sudah difinalisasi dan tidak dapat direvisi.',
+    )
+  }
+  if (!order.productId) {
+    throw new AppError(
+      409,
+      'GROUP_ORDER_EMPTY',
+      'Group order tidak memiliki item untuk direvisi.',
+    )
+  }
+
+  const productId = order.productId
+  const { data: productData, error: productError } = await userClient
+    .from('products')
+    .select('*')
+    .eq('id', productId)
+    .maybeSingle()
+
+  if (productError) {
+    throw mapDatabaseError(productError, 'Gagal memeriksa produk.')
+  }
+  if (!productData) {
+    throw new AppError(404, 'PRODUCT_NOT_FOUND', 'Produk tidak ditemukan.')
+  }
+  const product = productData as ProductRow
+
+  const businessIds = [...new Set(input.items.map((item) => item.businessId))]
+  const { data: businessesData, error: businessesError } = await admin
+    .from('businesses')
+    .select('id')
+    .in('id', businessIds)
+
+  if (businessesError) {
+    throw mapDatabaseError(businessesError, 'Gagal memeriksa peserta revisi.')
+  }
+  if ((businessesData ?? []).length !== businessIds.length) {
+    throw new AppError(
+      404,
+      'BUSINESS_NOT_FOUND',
+      'Sebagian UMKM peserta revisi tidak ditemukan.',
+    )
+  }
+
+  if (input.supplierId) {
+    const { data: supplier, error: supplierError } = await userClient
+      .from('suppliers')
+      .select('id')
+      .eq('id', input.supplierId)
+      .maybeSingle()
+
+    if (supplierError) {
+      throw mapDatabaseError(supplierError, 'Gagal memeriksa supplier.')
+    }
+    if (!supplier) {
+      throw new AppError(
+        404,
+        'SUPPLIER_NOT_FOUND',
+        'Supplier tidak ditemukan.',
+      )
+    }
+  }
+
+  const { data: pricesData, error: pricesError } = await userClient
+    .from('supplier_prices')
+    .select(
+      'id, supplier_id, product_id, min_quantity, max_quantity, unit_price, created_at, updated_at, supplier:suppliers(name)',
+    )
+    .eq('product_id', productId)
+
+  if (pricesError) {
+    throw mapDatabaseError(pricesError, 'Gagal mengambil harga supplier.')
+  }
+
+  const prices: PriceTierInput[] = (
+    (pricesData ?? []) as PriceWithSupplierRow[]
+  )
+    .filter((row) => !input.supplierId || row.supplier_id === input.supplierId)
+    .map((row) => ({
+      supplierId: row.supplier_id,
+      supplierName: oneEmbedded(row.supplier)?.name ?? null,
+      minQuantity: row.min_quantity,
+      maxQuantity: row.max_quantity,
+      unitPrice: row.unit_price,
+    }))
+
+  const pricing = calculateOrderPricing(
+    input.items.map((item) => ({
+      businessId: item.businessId,
+      quantity: item.quantity,
+    })),
+    prices,
+    product.unit,
+  )
+
+  const { error: reviseError } = await admin.rpc('revise_group_order', {
+    p_order_id: orderId,
+    p_actor_user_id: profile.id,
+    p_supplier_id: pricing.supplierId,
+    p_product_id: product.id,
+    p_total_quantity: pricing.totalQuantity,
+    p_total_amount: pricing.totalAmount,
+    p_recommendation: pricing.recommendation,
+    p_items: pricing.items.map((item) => ({
+      businessId: item.businessId,
+      productId: product.id,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      subtotal: item.subtotal,
+    })),
+  })
+
+  if (reviseError) {
+    throw mapReviseError(reviseError)
+  }
+
+  const [revised] = await loadOrdersHydrated(admin, [orderId])
+  if (!revised) {
+    throw new AppError(
+      500,
+      'DATABASE_ERROR',
+      'Revisi draft tersimpan tetapi gagal dimuat ulang.',
+    )
+  }
+  return revised
 }

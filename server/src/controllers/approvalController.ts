@@ -1,9 +1,19 @@
 import type { Request, Response } from 'express'
-import { listApprovals, respondApproval } from '../services/approvalService.js'
+import {
+  getApprovalDetail,
+  listApprovals,
+  respondApproval,
+} from '../services/approvalService.js'
 import type { RespondApprovalBody } from '../types/schemas.js'
 
 export async function getApprovals(req: Request, res: Response) {
   const data = await listApprovals(req.supabase!)
+  res.json({ data })
+}
+
+export async function getApprovalById(req: Request, res: Response) {
+  const { id } = req.validated.params as { id: string }
+  const data = await getApprovalDetail(req.supabase!, id)
   res.json({ data })
 }
 

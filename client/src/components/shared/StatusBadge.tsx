@@ -30,7 +30,7 @@ const statusConfig: Record<
   approved: { label: 'Disetujui', tone: 'success', icon: CheckCircle2 },
   rejected: { label: 'Ditolak', tone: 'danger', icon: XCircle },
   needs_revision: {
-    label: 'Perlu Revisi',
+    label: 'Ditolak',
     tone: 'danger',
     icon: TriangleAlert,
   },

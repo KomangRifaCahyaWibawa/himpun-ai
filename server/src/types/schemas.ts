@@ -86,6 +86,28 @@ export const respondApprovalBodySchema = z.discriminatedUnion('decision', [
     .strict(),
 ])
 
+export const reviseGroupOrderBodySchema = z
+  .object({
+    supplierId: uuid.optional(),
+    items: z
+      .array(
+        z
+          .object({
+            businessId: uuid,
+            quantity: z.number().int().min(1).max(1_000_000),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(100)
+      .refine(
+        (items) =>
+          new Set(items.map((item) => item.businessId)).size === items.length,
+        { message: 'Daftar peserta tidak boleh duplikat.' },
+      ),
+  })
+  .strict()
+
 export const agentRunBodySchema = z
   .object({
     instruction: z.string().trim().min(1).max(1000),
@@ -101,4 +123,5 @@ export type SupplierPriceListQuery = z.infer<
 export type NeedListQuery = z.infer<typeof needListQuerySchema>
 export type CreateNeedBody = z.infer<typeof createNeedBodySchema>
 export type CreateGroupOrderBody = z.infer<typeof createGroupOrderBodySchema>
+export type ReviseGroupOrderBody = z.infer<typeof reviseGroupOrderBodySchema>
 export type RespondApprovalBody = z.infer<typeof respondApprovalBodySchema>

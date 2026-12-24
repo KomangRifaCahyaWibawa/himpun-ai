@@ -212,8 +212,8 @@ export default function ApprovalsPage() {
                           </span>
                           <div className="min-w-0">
                             <p className="text-xs font-bold tracking-wider text-muted uppercase">
-                              {order.orderNumber} · Diajukan{' '}
-                              {formatDateTime(approval.createdAt)}
+                              {order.orderNumber} · Draft v{order.draftVersion}{' '}
+                              · Diajukan {formatDateTime(approval.createdAt)}
                             </p>
                             <h3 className="mt-0.5 text-base font-bold text-ink">
                               {productName}
@@ -342,7 +342,8 @@ export default function ApprovalsPage() {
                           )}
                         </div>
                         <p className="mt-1 text-xs leading-relaxed text-muted">
-                          {order.totalQuantity} {unit} · Bagian Anda{' '}
+                          Draft v{order.draftVersion} · {order.totalQuantity}{' '}
+                          {unit} · Bagian Anda{' '}
                           {formatRupiah(ownShareOf(order))} ·{' '}
                           {approval.respondedAt
                             ? `Diputuskan ${formatDateTime(approval.respondedAt)}`

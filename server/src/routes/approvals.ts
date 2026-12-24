@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import {
+  getApprovalById,
   getApprovals,
   postApproval,
 } from '../controllers/approvalController.js'
@@ -11,6 +12,11 @@ export const approvalsRouter = Router()
 
 approvalsRouter.use(authenticate, requireCompleteProfile)
 approvalsRouter.get('/', getApprovals)
+approvalsRouter.get(
+  '/:id',
+  validate({ params: idParamSchema }),
+  getApprovalById,
+)
 approvalsRouter.post(
   '/:id',
   validate({ params: idParamSchema, body: respondApprovalBodySchema }),

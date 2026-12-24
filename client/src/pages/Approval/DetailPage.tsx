@@ -23,14 +23,13 @@ import { TextareaField } from '../../components/ui/FormFields'
 import { Modal } from '../../components/ui/Modal'
 import { useApiData } from '../../hooks/useApiData'
 import {
-  listApprovals,
+  getApprovalDetail,
   respondToApproval,
 } from '../../services/approvals'
 import { ApiError, getErrorMessage } from '../../services/api'
-import { getGroupOrder } from '../../services/orders'
 import { getProduct } from '../../services/products'
 import { useApp } from '../../store/AppContext'
-import type { Approval, GroupOrder, ProductDetail } from '../../types'
+import type { ApprovalDetail, GroupOrder, ProductDetail } from '../../types'
 import { formatDateTime, formatRupiah } from '../../utils/format'
 
 type DecisionModal = 'approve' | 'reject'
@@ -41,7 +40,7 @@ interface Notice {
 }
 
 interface ApprovalDetailData {
-  approval: Approval | null
+  approval: ApprovalDetail['approval'] | null
   order: GroupOrder | null
   product: ProductDetail | null
 }
@@ -66,16 +65,7 @@ export default function ApprovalDetailPage() {
         'ID persetujuan tidak valid.',
       )
     }
-    const approvals = await listApprovals()
-    const approval = approvals.find((item) => item.id === approvalId)
-    if (!approval) {
-      throw new ApiError(
-        404,
-        'APPROVAL_NOT_FOUND',
-        'Persetujuan tidak ditemukan.',
-      )
-    }
-    const order = await getGroupOrder(approval.groupOrderId)
+    const { approval, order } = await getApprovalDetail(approvalId)
     let product: ProductDetail | null = null
     if (order.productId) {
       try {
@@ -138,6 +128,38 @@ export default function ApprovalDetailPage() {
               <Link to="/app/approvals" className={buttonClassName('primary')}>
                 Kembali ke Persetujuan
               </Link>
+            }
+          />
+        </div>
+      )
+    }
+
+    const stale =
+      error instanceof ApiError && error.code === 'APPROVAL_STALE_VERSION'
+    if (stale) {
+      return (
+        <div className="space-y-5">
+          {backLink}
+          <EmptyState
+            icon={TriangleAlert}
+            title="Draft sudah direvisi"
+            description="Persetujuan ini berasal dari versi draft lama. Semua peserta perlu meninjau dan menyetujui versi terbaru."
+            action={
+              <>
+                <Button
+                  onClick={() => {
+                    void reload()
+                  }}
+                >
+                  Muat Ulang Status
+                </Button>
+                <Link
+                  to="/app/approvals"
+                  className={buttonClassName('secondary')}
+                >
+                  Kembali ke Persetujuan
+                </Link>
+              </>
             }
           />
         </div>
@@ -341,15 +363,24 @@ export default function ApprovalDetailPage() {
       } else {
         setNotice({
           kind: 'rejected',
-          text: `Anda menolak ${order.orderNumber}. Group order berstatus ${
-            result.groupOrderStatus === 'needs_revision'
-              ? 'Perlu Revisi'
-              : 'Ditolak'
-          } dan tidak dapat difinalisasi.`,
+          text: `Anda menolak ${order.orderNumber}. Group order berstatus Ditolak dan tidak dapat difinalisasi.`,
         })
       }
       await Promise.all([reload(), refreshPendingApprovals()])
     } catch (caught) {
+      const code = caught instanceof ApiError ? caught.code : ''
+      if (
+        code === 'APPROVAL_STALE_VERSION' ||
+        code === 'APPROVAL_ALREADY_RESPONDED' ||
+        code === 'ORDER_NOT_PENDING'
+      ) {
+        setModal(null)
+        setActionError(null)
+        setReasonError(undefined)
+        setReason('')
+        await Promise.all([reload(), refreshPendingApprovals()])
+        return
+      }
       setActionError(
         getErrorMessage(
           caught,
@@ -543,12 +574,12 @@ export default function ApprovalDetailPage() {
           id="decision-heading"
           className="mt-3 text-base font-bold text-red-900"
         >
-          {ownRejected ? 'Anda menolak draft ini' : 'Draft perlu revisi'}
+          {ownRejected ? 'Anda menolak draft ini' : 'Draft ditolak'}
         </h2>
         <p className="mt-1 text-sm leading-relaxed text-red-800">
           {ownRejected
-            ? 'Group order tidak dapat difinalisasi. Ajukan kebutuhan baru untuk pembelian berikutnya.'
-            : 'Peserta lain menolak draft ini, sehingga keputusan Anda tidak lagi menentukan kelanjutan pesanan. Tinjau alasannya di daftar peserta.'}
+            ? 'Group order tidak dapat difinalisasi. Buka workspace untuk merevisi draft menjadi versi baru yang perlu disetujui ulang.'
+            : 'Peserta lain menolak draft ini, sehingga keputusan Anda tidak lagi menentukan kelanjutan pesanan. Tinjau alasannya di daftar peserta, lalu revisi draft melalui workspace.'}
         </p>
 
         {ownRejected && approval.rejectionReason && (
@@ -578,20 +609,20 @@ export default function ApprovalDetailPage() {
 
         <div className="mt-4 flex flex-col gap-2.5">
           <Link
+            to={`/app/group-orders/${order.id}`}
+            className={buttonClassName('primary', 'w-full')}
+          >
+            Buka Workspace & Revisi Draft
+          </Link>
+          <Link
             to={
               order.productId
                 ? `/app/needs/new?product=${order.productId}`
                 : '/app/needs/new'
             }
-            className={buttonClassName('primary', 'w-full')}
-          >
-            Ajukan Kebutuhan Baru
-          </Link>
-          <Link
-            to={`/app/group-orders/${order.id}`}
             className={buttonClassName('secondary', 'w-full')}
           >
-            Buka Workspace
+            Ajukan Kebutuhan Baru
           </Link>
         </div>
       </section>
@@ -667,8 +698,9 @@ export default function ApprovalDetailPage() {
           <StatusBadge status={approval.status} />
         </div>
         <p className="mt-3 text-sm text-muted">
-          Draft dikirim {formatDateTime(approval.createdAt)} · Terakhir
-          diperbarui {formatDateTime(order.updatedAt)}
+          Draft versi {order.draftVersion} · Dikirim{' '}
+          {formatDateTime(approval.createdAt)} · Terakhir diperbarui{' '}
+          {formatDateTime(order.updatedAt)}
         </p>
       </header>
 
@@ -1048,7 +1080,7 @@ export default function ApprovalDetailPage() {
         open={modal === 'reject'}
         onClose={closeModal}
         title={`Tolak ${order.orderNumber}?`}
-        description="Group order akan berstatus Perlu Revisi dan tidak dapat difinalisasi."
+        description="Group order akan berstatus Ditolak dan tidak dapat difinalisasi."
         footer={
           <>
             <Button

@@ -20,12 +20,14 @@ import { PageError, PageLoading } from '../../components/shared/PageState'
 import { StatusBadge } from '../../components/shared/StatusBadge'
 import { Button } from '../../components/ui/Button'
 import { buttonClassName } from '../../components/ui/buttonStyles'
+import { SelectField, TextField } from '../../components/ui/FormFields'
 import { Modal } from '../../components/ui/Modal'
 import { useApiData } from '../../hooks/useApiData'
 import { ApiError, getErrorMessage } from '../../services/api'
 import {
   finalizeGroupOrder,
   getGroupOrder,
+  reviseGroupOrder,
 } from '../../services/orders'
 import { getProduct } from '../../services/products'
 import { useApp } from '../../store/AppContext'
@@ -72,6 +74,14 @@ export default function GroupOrderDetailPage() {
   const [finalizeError, setFinalizeError] = useState<string | null>(null)
   const [finalizing, setFinalizing] = useState(false)
   const [justFinalized, setJustFinalized] = useState(false)
+  const [reviseOpen, setReviseOpen] = useState(false)
+  const [reviseQuantities, setReviseQuantities] = useState<
+    Record<string, string>
+  >({})
+  const [reviseSupplierId, setReviseSupplierId] = useState('')
+  const [reviseError, setReviseError] = useState<string | null>(null)
+  const [revising, setRevising] = useState(false)
+  const [revisionNotice, setRevisionNotice] = useState<string | null>(null)
 
   const backLink = (
     <Link to="/app/group-orders" className={backLinkClassName}>
@@ -239,11 +249,95 @@ export default function GroupOrderDetailPage() {
   const rejectedApprovals = order.approvals.filter(
     (approval) => approval.status === 'rejected',
   )
+  const supplierOptions = product
+    ? [
+        ...new Map(
+          product.supplierPrices.map((price) => [
+            price.supplierId,
+            {
+              value: price.supplierId,
+              label: price.supplierName ?? 'Supplier',
+            },
+          ]),
+        ).values(),
+      ]
+    : []
+  if (!supplierOptions.some((option) => option.value === order.supplierId)) {
+    supplierOptions.push({
+      value: order.supplierId,
+      label: supplierName,
+    })
+  }
 
   function closeFinalizeModal() {
     if (finalizing) return
     setFinalizeOpen(false)
     setFinalizeError(null)
+  }
+
+  function openReviseModal() {
+    if (!order || revising) return
+    setReviseQuantities(
+      Object.fromEntries(
+        order.items.map((item) => [item.businessId, String(item.quantity)]),
+      ),
+    )
+    setReviseSupplierId(order.supplierId)
+    setReviseError(null)
+    setReviseOpen(true)
+  }
+
+  function closeReviseModal() {
+    if (revising) return
+    setReviseOpen(false)
+    setReviseError(null)
+  }
+
+  async function handleRevise() {
+    if (!order || revising) return
+    const items: Array<{ businessId: string; quantity: number }> = []
+    for (const item of order.items) {
+      const raw = (reviseQuantities[item.businessId] ?? '').trim()
+      if (!/^[1-9][0-9]*$/.test(raw)) {
+        setReviseError(
+          'Jumlah setiap peserta harus bilangan bulat minimal 1.',
+        )
+        return
+      }
+      const quantity = Number(raw)
+      if (!Number.isSafeInteger(quantity) || quantity > 1_000_000) {
+        setReviseError('Jumlah maksimal 1.000.000 per peserta.')
+        return
+      }
+      items.push({ businessId: item.businessId, quantity })
+    }
+
+    setRevising(true)
+    setReviseError(null)
+    try {
+      const updated = await reviseGroupOrder(order.id, {
+        ...(reviseSupplierId ? { supplierId: reviseSupplierId } : {}),
+        items,
+      })
+      setData((prev) => ({ ...prev, order: updated }))
+      setReviseOpen(false)
+      setJustFinalized(false)
+      setRevisionNotice(
+        `Draft direvisi ke versi ${updated.draftVersion}. Persetujuan sebelumnya tidak berlaku—semua peserta perlu menyetujui ulang.`,
+      )
+      await refreshPendingApprovals()
+    } catch (caught) {
+      const code = caught instanceof ApiError ? caught.code : ''
+      setReviseError(
+        getErrorMessage(caught, 'Gagal merevisi draft. Silakan coba lagi.'),
+      )
+      if (code === 'ORDER_ALREADY_FINALIZED' || code === 'FORBIDDEN') {
+        setReviseOpen(false)
+        await reload()
+      }
+    } finally {
+      setRevising(false)
+    }
   }
 
   async function handleFinalize() {
@@ -255,6 +349,7 @@ export default function GroupOrderDetailPage() {
       setData((prev) => ({ ...prev, order: updated }))
       setFinalizeOpen(false)
       setJustFinalized(true)
+      setRevisionNotice(null)
       await refreshPendingApprovals()
     } catch (caught) {
       setFinalizeError(
@@ -399,12 +494,12 @@ export default function GroupOrderDetailPage() {
           id="next-step-heading"
           className="mt-3 text-base font-bold text-red-900"
         >
-          Draft perlu revisi
+          Draft ditolak
         </h2>
         <p className="mt-1 text-sm leading-relaxed text-red-800">
           Draft ini tidak dapat difinalisasi karena ada penolakan. Tinjau
-          alasannya, lalu ajukan kebutuhan baru. Pencocokan otomatis oleh AI
-          Agent akan tersedia pada tahap berikutnya.
+          alasannya, lalu revisi draft untuk membuat versi baru yang harus
+          disetujui ulang oleh semua peserta.
         </p>
 
         {rejectedApprovals.length > 0 && (
@@ -427,13 +522,17 @@ export default function GroupOrderDetailPage() {
         )}
 
         <div className="mt-4 flex flex-col gap-2.5">
+          <Button className="w-full" onClick={openReviseModal}>
+            <FileText className="size-4" aria-hidden="true" />
+            Revisi Draft
+          </Button>
           <Link
             to={
               order.productId
                 ? `/app/needs/new?product=${order.productId}`
                 : '/app/needs/new'
             }
-            className={buttonClassName('primary', 'w-full')}
+            className={buttonClassName('secondary', 'w-full')}
           >
             Ajukan Kebutuhan Baru
           </Link>
@@ -516,6 +615,19 @@ export default function GroupOrderDetailPage() {
         </div>
       )}
 
+      {revisionNotice && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900"
+        >
+          <TriangleAlert
+            className="mt-0.5 size-4 shrink-0"
+            aria-hidden="true"
+          />
+          <span>{revisionNotice}</span>
+        </div>
+      )}
+
       <header className="border-b border-line pb-7">
         <div className="flex items-center gap-2">
           <span className="flex gap-[3px]" aria-hidden="true">
@@ -533,7 +645,8 @@ export default function GroupOrderDetailPage() {
           <StatusBadge status={order.status} />
         </div>
         <p className="mt-3 text-sm text-muted">
-          Dibuat {formatDateTime(order.createdAt)} · Terakhir diperbarui{' '}
+          Draft versi {order.draftVersion} · Dibuat{' '}
+          {formatDateTime(order.createdAt)} · Terakhir diperbarui{' '}
           {formatDateTime(order.updatedAt)}
         </p>
       </header>
@@ -875,6 +988,101 @@ export default function GroupOrderDetailPage() {
                 aria-hidden="true"
               />
               <span>{finalizeError}</span>
+            </div>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
+        open={reviseOpen}
+        onClose={closeReviseModal}
+        size="lg"
+        title={`Revisi Draft ${order.orderNumber}`}
+        description="Draft akan menjadi versi baru. Semua persetujuan sebelumnya tidak berlaku dan seluruh peserta harus menyetujui ulang."
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={closeReviseModal}
+              disabled={revising}
+            >
+              Batal
+            </Button>
+            <Button
+              onClick={() => {
+                void handleRevise()
+              }}
+              disabled={revising}
+            >
+              {revising ? (
+                <LoaderCircle
+                  className="size-4 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Check className="size-4" aria-hidden="true" />
+              )}
+              {revising ? 'Menyimpan...' : 'Simpan Revisi Draft'}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed text-muted">
+            Harga dan total dihitung ulang backend dari harga tier supplier.
+            Peserta tidak dihapus otomatis; ubah jumlah hanya bila memang
+            diperlukan.
+          </p>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {order.items.map((item) => {
+              const fieldId = `revise-quantity-${item.businessId}`
+              return (
+                <TextField
+                  key={item.businessId}
+                  id={fieldId}
+                  label={`Jumlah ${businessName(item.businessId, item.businessName)} (${unit})`}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={1_000_000}
+                  step={1}
+                  required
+                  value={reviseQuantities[item.businessId] ?? ''}
+                  disabled={revising}
+                  onChange={(event) => {
+                    const value = event.target.value
+                    setReviseQuantities((prev) => ({
+                      ...prev,
+                      [item.businessId]: value,
+                    }))
+                    if (reviseError) setReviseError(null)
+                  }}
+                />
+              )
+            })}
+          </div>
+          <SelectField
+            id="revise-supplier"
+            label="Supplier"
+            hint="Pilih supplier yang dipakai untuk harga tier draft ini."
+            value={reviseSupplierId}
+            options={supplierOptions}
+            disabled={revising}
+            onChange={(event) => {
+              setReviseSupplierId(event.target.value)
+              if (reviseError) setReviseError(null)
+            }}
+          />
+          {reviseError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
+            >
+              <CircleAlert
+                className="mt-0.5 size-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span>{reviseError}</span>
             </div>
           )}
         </div>

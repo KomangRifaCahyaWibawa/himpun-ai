@@ -145,7 +145,7 @@ const TOOL_LABELS: Record<string, string> = {
 }
 
 const FORBIDDEN_TOOL_PATTERN =
-  /(finali[sz]e|submit_approved|submitapproved|approve|approval|update_status|set_status)/i
+  /(finali[sz]e|submit_approved|submitapproved|approve|approval|reject|revis|respond_to|respondto|decide|decision|update_status|set_status)/i
 
 async function executeTool(
   name: string,

@@ -132,6 +132,8 @@ export interface Approval {
   groupOrderId: string
   businessId: string
   businessName: string | null
+  draftVersion: number
+  approverUserId: string | null
   status: ApprovalStatus
   rejectionReason: string | null
   respondedAt: string | null
@@ -143,6 +145,7 @@ export interface ApprovalSummary {
   id: string
   orderNumber: string
   status: GroupOrderStatus
+  draftVersion: number
   supplierId: string
   supplierName: string | null
   productId: string | null
@@ -163,12 +166,32 @@ export interface ApprovalWithOrder extends Approval {
 export interface ApprovalResult {
   approval: Approval
   groupOrderStatus: GroupOrderStatus
+  draftVersion: number
+}
+
+export interface ApprovalDetail {
+  approval: Approval
+  order: GroupOrder
+}
+
+export interface ApprovalStatusSummary {
+  groupOrderId: string
+  status: GroupOrderStatus
+  draftVersion: number
+  participantCount: number
+  approvalCount: number
+  approvedCount: number
+  pendingCount: number
+  rejectedCount: number
+  allApproved: boolean
+  canFinalize: boolean
 }
 
 export interface GroupOrder {
   id: string
   orderNumber: string
   status: GroupOrderStatus
+  draftVersion: number
   productId: string | null
   supplierId: string
   supplier: Supplier | null
