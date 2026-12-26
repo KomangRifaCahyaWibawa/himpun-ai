@@ -2,7 +2,7 @@ import { ArrowRight, Plus, SearchX, Users, XCircle } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
 import { EmptyState } from '../../components/shared/EmptyState'
-import { IncomingInvitations } from '../../components/shared/IncomingInvitations'
+import { InvitationShortcut } from '../../components/shared/InvitationShortcut'
 import { PageHeader } from '../../components/shared/PageHeader'
 import { PageError, PageLoading } from '../../components/shared/PageState'
 import { StatusBadge } from '../../components/shared/StatusBadge'
@@ -64,9 +64,6 @@ export default function GroupBuyingPage() {
     reload,
   } = useApiData<GroupOrder[]>(loadOrders, [])
   const [filter, setFilter] = useState<OrderFilter>('all')
-  const handleInvitationAccepted = useCallback(() => {
-    void reload()
-  }, [reload])
 
   const currentBusinessId = currentBusiness?.id
   const myOrders = groupOrders
@@ -107,7 +104,7 @@ export default function GroupBuyingPage() {
         }
       />
 
-      <IncomingInvitations onAccepted={handleInvitationAccepted} />
+      <InvitationShortcut />
 
       {loading ? (
         <PageLoading label="Memuat group order..." />

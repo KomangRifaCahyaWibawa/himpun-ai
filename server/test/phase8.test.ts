@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
+import { createHash, randomUUID } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
-import { randomUUID } from 'node:crypto'
 import test, { after, before } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
@@ -21,13 +21,6 @@ const PRODUCT_ID = 'cccccccc-0000-4000-8000-000000000001'
 const SUPPLIER_1 = 'dddddddd-0000-4000-8000-000000000001'
 const SUPPLIER_2 = 'dddddddd-0000-4000-8000-000000000002'
 
-const USER_BY_BUSINESS: Record<string, string> = {
-  [B1]: U1,
-  [B2]: U2,
-  [B3]: U3,
-  [B4]: U4,
-}
-
 interface ApprovalFixtureRow {
   id: string
   group_order_id: string
@@ -36,7 +29,7 @@ interface ApprovalFixtureRow {
   approver_user_id: string | null
   status: string
   rejection_reason: string | null
-  responded_at: string | null
+  responded_at: string | Date | null
 }
 
 interface OrderFixtureRow {
@@ -47,28 +40,37 @@ interface OrderFixtureRow {
   total_amount: number
   supplier_id: string
   recommendation: string | null
-  updated_at: string
+  updated_at: string | Date
 }
 
-interface InvitationFixtureRow {
+interface InvitationRow {
   id: string
   group_order_id: string
   inviter_business_id: string
   inviter_user_id: string
-  invitee_business_id: string
+  invitee_business_id: string | null
+  mode: string
+  invitee_email: string | null
+  token_hash: string | null
   status: string
   message: string | null
   accepted_quantity: number | null
+  decline_reason: string | null
   responded_by_user_id: string | null
-  responded_at: string | null
-  created_at: string
-  updated_at: string
+  responded_at: string | Date | null
+  expires_at: string | Date
+  created_at: string | Date
+  updated_at: string | Date
 }
 
 let pg: PGlite
 
 function parseJson<T>(value: unknown): T {
   return (typeof value === 'string' ? JSON.parse(value) : value) as T
+}
+
+function sha256(value: string): string {
+  return createHash('sha256').update(value).digest('hex')
 }
 
 async function expectDbError(
@@ -86,11 +88,13 @@ async function expectAppError(
   action: () => Promise<unknown>,
   status: number,
   code: string,
+  messagePattern?: RegExp,
 ): Promise<void> {
   await assert.rejects(action, (error: unknown) => {
-    assert.ok(error instanceof AppError)
+    assert.ok(error instanceof AppError, `expected AppError, got ${String(error)}`)
     assert.equal(error.status, status)
     assert.equal(error.code, code)
+    if (messagePattern) assert.match(error.message, messagePattern)
     return true
   })
 }
@@ -146,11 +150,11 @@ async function createPendingOrder(
 
 async function approvalsFor(
   orderId: string,
-  draftVersion = 1,
+  draftVersion: number,
 ): Promise<ApprovalFixtureRow[]> {
   const { rows } = await pg.query<ApprovalFixtureRow>(
     `select id, group_order_id, business_id, draft_version, approver_user_id,
-            status, rejection_reason, responded_at::text as responded_at
+            status, rejection_reason, responded_at
      from public.approvals
      where group_order_id = $1 and draft_version = $2
      order by business_id`,
@@ -159,19 +163,21 @@ async function approvalsFor(
   return rows
 }
 
-function approvalFor(
-  rows: ApprovalFixtureRow[],
+async function approvalIdFor(
+  orderId: string,
   businessId: string,
-): ApprovalFixtureRow {
+  draftVersion = 1,
+): Promise<string> {
+  const rows = await approvalsFor(orderId, draftVersion)
   const row = rows.find((item) => item.business_id === businessId)
-  assert.ok(row, `approval for ${businessId} should exist`)
-  return row
+  assert.ok(row, `approval for ${businessId} v${draftVersion} should exist`)
+  return row.id
 }
 
 async function getOrder(orderId: string): Promise<OrderFixtureRow> {
   const { rows } = await pg.query<OrderFixtureRow>(
     `select id, status, draft_version, total_quantity, total_amount,
-            supplier_id, recommendation, updated_at::text as updated_at
+            supplier_id, recommendation, updated_at
      from public.group_orders
      where id = $1`,
     [orderId],
@@ -180,42 +186,50 @@ async function getOrder(orderId: string): Promise<OrderFixtureRow> {
   return rows[0]
 }
 
-async function itemSnapshot(orderId: string) {
-  const { rows } = await pg.query<{
-    id: string
-    business_id: string
-    product_id: string
-    quantity: number
-    unit_price: number
-    subtotal: number
-  }>(
-    `select id, business_id, product_id, quantity, unit_price, subtotal
-     from public.group_order_items
-     where group_order_id = $1
-     order by id`,
-    [orderId],
-  )
-  return rows
+async function orderCoreSnapshot(orderId: string) {
+  const order = await getOrder(orderId)
+  return {
+    status: order.status,
+    draft_version: order.draft_version,
+    total_quantity: order.total_quantity,
+    total_amount: order.total_amount,
+    supplier_id: order.supplier_id,
+    recommendation: order.recommendation,
+    items: (
+      await pg.query<{
+        id: string
+        business_id: string
+        product_id: string
+        quantity: number
+        unit_price: number
+        subtotal: number
+      }>(
+        `select id, business_id, product_id, quantity, unit_price, subtotal
+         from public.group_order_items
+         where group_order_id = $1
+         order by id`,
+        [orderId],
+      )
+    ).rows,
+    approvals: (
+      await pg.query<ApprovalFixtureRow>(
+        `select id, group_order_id, business_id, draft_version, approver_user_id,
+                status, rejection_reason, responded_at
+         from public.approvals
+         where group_order_id = $1
+         order by id`,
+        [orderId],
+      )
+    ).rows,
+  }
 }
 
-async function approvalsSnapshot(orderId: string) {
-  const { rows } = await pg.query<ApprovalFixtureRow>(
-    `select id, group_order_id, business_id, draft_version, approver_user_id,
-            status, rejection_reason, responded_at::text as responded_at
-     from public.approvals
-     where group_order_id = $1
-     order by id`,
-    [orderId],
-  )
-  return rows
-}
-
-async function getInvitation(invitationId: string): Promise<InvitationFixtureRow> {
-  const { rows } = await pg.query<InvitationFixtureRow>(
+async function getInvitation(invitationId: string): Promise<InvitationRow> {
+  const { rows } = await pg.query<InvitationRow>(
     `select id, group_order_id, inviter_business_id, inviter_user_id,
-            invitee_business_id, status, message, accepted_quantity,
-            responded_by_user_id, responded_at::text as responded_at,
-            created_at::text as created_at, updated_at::text as updated_at
+            invitee_business_id, mode, invitee_email, token_hash, status,
+            message, accepted_quantity, decline_reason, responded_by_user_id,
+            responded_at, expires_at, created_at, updated_at
      from public.group_order_invitations
      where id = $1`,
     [invitationId],
@@ -229,14 +243,16 @@ async function respondToApproval(
   approverUserId: string,
   decision: 'approved' | 'rejected',
   rejectionReason: string | null = null,
-): Promise<{ groupOrderStatus: string; draftVersion: number }> {
+) {
   const { rows } = await pg.query<{ result: unknown }>(
     `select public.respond_to_approval(
        $1::uuid, $2::uuid, $3::text, $4::text
      ) as result`,
     [approvalId, approverUserId, decision, rejectionReason],
   )
-  return parseJson(rows[0].result)
+  return parseJson<{ groupOrderStatus: string; draftVersion: number }>(
+    rows[0].result,
+  )
 }
 
 async function finalizeOrder(orderId: string, actorUserId: string) {
@@ -244,12 +260,7 @@ async function finalizeOrder(orderId: string, actorUserId: string) {
     'select public.finalize_group_order($1::uuid, $2::uuid) as result',
     [orderId, actorUserId],
   )
-  return parseJson<{
-    status: string
-    draft_version: number
-    total_quantity: number
-    total_amount: number
-  }>(rows[0].result)
+  return parseJson<{ status: string }>(rows[0].result)
 }
 
 async function profileFor(userId: string): Promise<ProfileDto> {
@@ -294,32 +305,6 @@ async function asUser<T>(
   } finally {
     await pg.exec('reset role')
     await pg.query("select set_config('request.jwt.claim.sub', '', false)")
-  }
-}
-
-async function createNewAccount(label: string) {
-  const { completeProfile } = await import('../src/services/profileService.js')
-  const userId = randomUUID()
-  const email = `${label.toLowerCase()}-${userId.slice(0, 8)}@test.local`
-  const businessName = `UMKM ${label} ${userId.slice(0, 4)}`
-  await pg.query('insert into auth.users (id, email) values ($1, $2)', [
-    userId,
-    email,
-  ])
-  const completed = await completeProfile(
-    { id: userId, email },
-    {
-      ownerName: `Pemilik ${label}`,
-      businessName,
-      businessType: 'Kuliner',
-      address: 'Alamat uji Phase 8',
-    },
-  )
-  return {
-    userId,
-    businessName,
-    profile: completed.profile,
-    client: createPgSupabaseClient(pg, { userId }),
   }
 }
 
@@ -399,7 +384,7 @@ before(async () => {
       ('${SUPPLIER_1}', '${PRODUCT_ID}', 100, 199, 1000),
       ('${SUPPLIER_1}', '${PRODUCT_ID}', 200, 399, 900),
       ('${SUPPLIER_1}', '${PRODUCT_ID}', 400, 599, 800),
-      ('${SUPPLIER_2}', '${PRODUCT_ID}', 100, 999, 820);
+      ('${SUPPLIER_2}', '${PRODUCT_ID}', 100, 599, 820);
   `)
 
   process.env.SUPABASE_URL ??= 'http://localhost:54321'
@@ -407,6 +392,7 @@ before(async () => {
   process.env.SUPABASE_SERVICE_ROLE_KEY ??= 'test-service-role-key'
   process.env.GEMINI_API_KEY ??= 'test-gemini-key'
   process.env.GEMINI_MODEL ??= 'test-gemini-model'
+  process.env.CLIENT_ORIGIN ??= 'http://localhost:5173'
   const { getAdminClient } = await import('../src/config/supabase.js')
   Object.assign(getAdminClient(), createPgSupabaseClient(pg))
 })
@@ -415,14 +401,13 @@ after(async () => {
   await pg?.close()
 })
 
-test('A. undangan pending terlihat oleh target dan peserta, kandidat tersaring, RLS select-only, workspace terkunci sebelum diterima', async () => {
+test('A. undangan email: validasi target, daftar masuk/keluar, RLS & hak akses, terima atomik dengan approval baru', async () => {
   const {
+    acceptInvitation,
     createInvitation,
     listIncomingInvitations,
-    listInvitationCandidates,
-    listOrderInvitations,
+    listOutgoingInvitations,
   } = await import('../src/services/invitationService.js')
-  const { getGroupOrder } = await import('../src/services/orderService.js')
 
   const orderId = await createPendingOrder(
     [
@@ -438,15 +423,20 @@ test('A. undangan pending terlihat oleh target dan peserta, kandidat tersaring, 
     profileFor(U4),
     profileFor(UADMIN),
   ])
-  const u1Client = createPgSupabaseClient(pg, { userId: U1 })
-  const u2Client = createPgSupabaseClient(pg, { userId: U2 })
-  const u3Client = createPgSupabaseClient(pg, { userId: U3 })
-  const adminClient = createPgSupabaseClient(pg, { userId: UADMIN })
 
-  const invitation = await createInvitation(u1Client, u1, orderId, {
-    inviteeBusinessId: B3,
+  const created = await createInvitation(u1, {
+    mode: 'email',
+    groupOrderId: orderId,
+    email: 'TIGA@TEST.LOCAL',
     message: '  Mohon bergabung untuk harga lebih baik.  ',
   })
+  assert.equal(created.inviteUrl, undefined)
+  assert.equal(created.token, undefined)
+  assert.equal('inviteUrl' in created, false)
+  assert.equal('token' in created, false)
+
+  const invitation = created.invitation
+  assert.equal(invitation.mode, 'email')
   assert.equal(invitation.status, 'pending')
   assert.equal(invitation.groupOrderId, orderId)
   assert.equal(invitation.inviterBusinessId, B1)
@@ -454,383 +444,211 @@ test('A. undangan pending terlihat oleh target dan peserta, kandidat tersaring, 
   assert.equal(invitation.inviterUserName, 'Pemilik Satu')
   assert.equal(invitation.inviteeBusinessId, B3)
   assert.equal(invitation.inviteeBusinessName, 'UMKM Tiga')
+  assert.equal(invitation.inviteeEmail, 'tiga@test.local')
   assert.equal(invitation.productId, PRODUCT_ID)
   assert.equal(invitation.productName, 'Gelas Plastik 16 oz')
   assert.equal(invitation.productUnit, 'pcs')
-  assert.equal(invitation.supplierId, SUPPLIER_2)
-  assert.equal(invitation.supplierName, 'Supplier Dua')
-  assert.equal(invitation.unitPrice, 820)
-  assert.equal(invitation.totalQuantity, 250)
-  assert.equal(invitation.totalAmount, 205000)
-  assert.equal(invitation.draftVersion, 1)
-  assert.equal(invitation.groupOrderStatus, 'pending_approval')
   assert.equal(invitation.message, 'Mohon bergabung untuk harga lebih baik.')
   assert.equal(invitation.acceptedQuantity, null)
+  assert.equal(invitation.declineReason, null)
+  assert.equal(invitation.groupOrderStatus, 'pending_approval')
+  assert.equal('tokenHash' in invitation, false)
+  assert.equal('unitPrice' in invitation, false)
+  assert.equal('totalAmount' in invitation, false)
 
-  const outgoing = await listOrderInvitations(u1Client, u1, orderId)
-  assert.equal(outgoing.length, 1)
-  assert.equal(outgoing[0].id, invitation.id)
-  const outgoingFromOtherParticipant = await listOrderInvitations(
-    u2Client,
-    u2,
-    orderId,
+  const stored = await getInvitation(invitation.id)
+  assert.equal(stored.mode, 'email')
+  assert.equal(stored.token_hash, null)
+  assert.equal(stored.invitee_email, 'tiga@test.local')
+  assert.equal(stored.invitee_business_id, B3)
+  const { rows: ttlRows } = await pg.query<{ ttl: number }>(
+    `select extract(epoch from (expires_at - created_at))::int as ttl
+     from public.group_order_invitations where id = $1`,
+    [invitation.id],
   )
-  assert.equal(outgoingFromOtherParticipant.length, 1)
+  assert.ok(ttlRows[0].ttl >= 259_190 && ttlRows[0].ttl <= 259_210)
 
-  const incomingTarget = await listIncomingInvitations(u3)
-  assert.equal(incomingTarget.length, 1)
-  assert.equal(incomingTarget[0].id, invitation.id)
-  assert.equal(incomingTarget[0].orderNumber, outgoing[0].orderNumber)
-  assert.equal(incomingTarget[0].inviterBusinessName, 'UMKM Satu')
-  assert.equal(incomingTarget[0].productName, 'Gelas Plastik 16 oz')
-  assert.equal(incomingTarget[0].supplierName, 'Supplier Dua')
-  assert.equal(incomingTarget[0].unitPrice, 820)
-  assert.equal(incomingTarget[0].message, 'Mohon bergabung untuk harga lebih baik.')
-  assert.equal((await listIncomingInvitations(u4)).length, 0)
-  assert.equal((await listIncomingInvitations(u1)).length, 0)
-
-  const candidates = await listInvitationCandidates(u1Client, u1, orderId, {})
-  assert.ok(candidates.some((candidate) => candidate.id === B4))
-  for (const excluded of [B1, B2, B3]) {
-    assert.ok(!candidates.some((candidate) => candidate.id === excluded))
-  }
-  const searched = await listInvitationCandidates(u1Client, u1, orderId, {
-    search: 'UMKM Empat',
-  })
-  assert.deepEqual(searched, [
-    { id: B4, name: 'UMKM Empat', businessType: 'Kuliner' },
-  ])
-
-  // Target sees the invitation row but no order workspace before accepting.
-  await asUser(U3, async () => {
-    const invitationRows = await pg.query<{ count: number }>(
-      'select count(*)::int as count from public.group_order_invitations where group_order_id = $1',
-      [orderId],
-    )
-    assert.equal(invitationRows.rows[0].count, 1)
-    const orderRows = await pg.query<{ count: number }>(
-      'select count(*)::int as count from public.group_orders where id = $1',
-      [orderId],
-    )
-    assert.equal(orderRows.rows[0].count, 0)
-    const itemRows = await pg.query<{ count: number }>(
-      'select count(*)::int as count from public.group_order_items where group_order_id = $1',
-      [orderId],
-    )
-    assert.equal(itemRows.rows[0].count, 0)
-    const approvalRows = await pg.query<{ count: number }>(
-      'select count(*)::int as count from public.approvals where group_order_id = $1',
-      [orderId],
-    )
-    assert.equal(approvalRows.rows[0].count, 0)
-  })
-
-  await expectAppError(
-    () => getGroupOrder(u3Client, orderId),
-    403,
-    'FORBIDDEN',
-  )
-
-  await asUser(U4, async () => {
-    const rows = await pg.query<{ count: number }>(
-      'select count(*)::int as count from public.group_order_invitations where group_order_id = $1',
-      [orderId],
-    )
-    assert.equal(rows.rows[0].count, 0)
-  })
-  await asUser(U1, async () => {
-    const rows = await pg.query<{ count: number }>(
-      'select count(*)::int as count from public.group_order_invitations where id = $1',
-      [invitation.id],
-    )
-    assert.equal(rows.rows[0].count, 1)
-  })
-  await asUser(UADMIN, async () => {
-    const rows = await pg.query<{ count: number }>(
-      'select count(*)::int as count from public.group_order_invitations where id = $1',
-      [invitation.id],
-    )
-    assert.equal(rows.rows[0].count, 1)
-  })
-
-  // Authenticated clients have select only; all mutations are backend-only.
-  for (const actor of [U1, U3, UADMIN]) {
-    await asUser(actor, async () => {
-      await expectDbError(
-        () =>
-          pg.query(
-            `update public.group_order_invitations
-             set status = 'cancelled'
-             where id = $1`,
-            [invitation.id],
-          ),
-        /permission denied/i,
-      )
-      await expectDbError(
-        () =>
-          pg.query(
-            `insert into public.group_order_invitations (
-               group_order_id, inviter_business_id, inviter_user_id,
-               invitee_business_id
-             ) values ($1, $2, $3, $4)`,
-            [orderId, B1, U1, B4],
-          ),
-        /permission denied/i,
-      )
-      await expectDbError(
-        () =>
-          pg.query(
-            'delete from public.group_order_invitations where id = $1',
-            [invitation.id],
-          ),
-        /permission denied/i,
-      )
-    })
-  }
-  assert.equal((await getInvitation(invitation.id)).status, 'pending')
-
-  // Only active item participants may manage invitations, without admin bypass.
-  await expectAppError(
-    () => listInvitationCandidates(u3Client, u3, orderId, {}),
-    403,
-    'FORBIDDEN',
-  )
-  await expectAppError(
-    () => listOrderInvitations(u3Client, u3, orderId),
-    403,
-    'FORBIDDEN',
-  )
   await expectAppError(
     () =>
-      createInvitation(u3Client, u3, orderId, {
-        inviteeBusinessId: B4,
+      createInvitation(u1, {
+        mode: 'email',
+        groupOrderId: orderId,
+        email: 'tidak-ada@test.local',
       }),
-    403,
-    'FORBIDDEN',
-  )
-  await expectAppError(
-    () => listInvitationCandidates(adminClient, admin, orderId, {}),
-    403,
-    'FORBIDDEN',
-  )
-  await expectAppError(
-    () => listOrderInvitations(adminClient, admin, orderId),
-    403,
-    'FORBIDDEN',
+    404,
+    'EMAIL_NOT_REGISTERED',
   )
   await expectAppError(
     () =>
-      createInvitation(adminClient, admin, orderId, {
-        inviteeBusinessId: B4,
-      }),
-    403,
-    'FORBIDDEN',
-  )
-})
-
-test('B. validasi pembuatan undangan: self, peserta, duplikat, non-peserta, dan UMKM tidak dikenal', async () => {
-  const { createInvitation, listOrderInvitations } = await import(
-    '../src/services/invitationService.js'
-  )
-  const orderId = await createPendingOrder(
-    [
-      { businessId: B1, quantity: 100 },
-      { businessId: B2, quantity: 150 },
-    ],
-    820,
-  )
-  const [u1, u4] = await Promise.all([profileFor(U1), profileFor(U4)])
-  const u1Client = createPgSupabaseClient(pg, { userId: U1 })
-  const u4Client = createPgSupabaseClient(pg, { userId: U4 })
-
-  await expectAppError(
-    () =>
-      createInvitation(u1Client, u1, orderId, {
-        inviteeBusinessId: B1,
+      createInvitation(u1, {
+        mode: 'email',
+        groupOrderId: orderId,
+        email: 'satu@test.local',
       }),
     409,
     'SELF_INVITATION',
   )
   await expectAppError(
     () =>
-      createInvitation(u1Client, u1, orderId, {
-        inviteeBusinessId: B2,
+      createInvitation(u1, {
+        mode: 'email',
+        groupOrderId: orderId,
+        email: 'dua@test.local',
       }),
     409,
     'ALREADY_PARTICIPANT',
   )
   await expectAppError(
     () =>
-      createInvitation(u4Client, u4, orderId, {
-        inviteeBusinessId: B3,
+      createInvitation(u1, {
+        mode: 'email',
+        groupOrderId: orderId,
+        email: 'tiga@test.local',
+      }),
+    409,
+    'INVITATION_ALREADY_PENDING',
+  )
+  await expectAppError(
+    () =>
+      createInvitation(u4, {
+        mode: 'email',
+        groupOrderId: orderId,
+        email: 'tiga@test.local',
       }),
     403,
     'FORBIDDEN',
   )
   await expectAppError(
     () =>
-      createInvitation(u1Client, u1, orderId, {
-        inviteeBusinessId: randomUUID(),
+      createInvitation(admin, {
+        mode: 'email',
+        groupOrderId: orderId,
+        email: 'tiga@test.local',
+      }),
+    403,
+    'FORBIDDEN',
+  )
+  await expectAppError(
+    () =>
+      createInvitation(u1, {
+        mode: 'email',
+        groupOrderId: randomUUID(),
+        email: 'tiga@test.local',
       }),
     404,
-    'BUSINESS_NOT_FOUND',
+    'GROUP_ORDER_NOT_FOUND',
+  )
+  await expectAppError(
+    () =>
+      createInvitation(u1, {
+        mode: 'email',
+        groupOrderId: orderId,
+        email: 'bukan-email',
+      }),
+    400,
+    'VALIDATION_ERROR',
+  )
+  await expectAppError(
+    () =>
+      createInvitation(u1, {
+        mode: 'email',
+        groupOrderId: orderId,
+        email: 'empat@test.local',
+        message: 'x'.repeat(501),
+      }),
+    400,
+    'VALIDATION_ERROR',
   )
 
-  const first = await createInvitation(u1Client, u1, orderId, {
-    inviteeBusinessId: B3,
+  const incomingU3 = await listIncomingInvitations(u3)
+  assert.ok(incomingU3.some((item) => item.id === invitation.id))
+  assert.equal((await listIncomingInvitations(u4)).length, 0)
+  const outgoingU1 = await listOutgoingInvitations(u1)
+  assert.equal(outgoingU1.length, 1)
+  assert.equal(outgoingU1[0].id, invitation.id)
+  assert.equal(outgoingU1[0].inviteeEmail, 'tiga@test.local')
+  assert.equal((await listOutgoingInvitations(u2)).length, 0)
+  assert.equal((await listOutgoingInvitations(admin)).length, 0)
+
+  // RLS: target and inviter can read the allowed columns only.
+  await asUser(U3, async () => {
+    const visible = await pg.query<{ id: string }>(
+      'select id, mode, status from public.group_order_invitations where id = $1',
+      [invitation.id],
+    )
+    assert.equal(visible.rows.length, 1)
   })
-  assert.equal(first.message, null)
-  await expectAppError(
-    () =>
-      createInvitation(u1Client, u1, orderId, {
-        inviteeBusinessId: B3,
-      }),
-    409,
-    'INVITATION_ALREADY_PENDING',
-  )
-
-  // The database partial unique index enforces one pending row per draft+business.
-  await expectDbError(
-    () =>
-      pg.query(
-        `insert into public.group_order_invitations (
-           group_order_id, inviter_business_id, inviter_user_id,
-           invitee_business_id
-         ) values ($1, $2, $3, $4)`,
-        [orderId, B1, U1, B3],
-      ),
-    /duplicate key|unique/i,
-  )
-  // Self-invitation is also rejected by a database check constraint.
-  await expectDbError(
-    () =>
-      pg.query(
-        `insert into public.group_order_invitations (
-           group_order_id, inviter_business_id, inviter_user_id,
-           invitee_business_id
-         ) values ($1, $2, $3, $4)`,
-        [orderId, B1, U1, B1],
-      ),
-    /group_order_invitations_no_self|check constraint/i,
-  )
-
-  const outgoing = await listOrderInvitations(u1Client, u1, orderId)
-  assert.equal(outgoing.length, 1)
-})
-
-test('C. draft finalized menolak undangan baru, kandidat, dan penerimaan undangan pending dengan 409', async () => {
-  const {
-    acceptInvitation,
-    createInvitation,
-    listIncomingInvitations,
-    listInvitationCandidates,
-  } = await import('../src/services/invitationService.js')
-  const orderId = await createPendingOrder(
-    [
-      { businessId: B1, quantity: 100 },
-      { businessId: B2, quantity: 150 },
-    ],
-    820,
-  )
-  const approvals = await approvalsFor(orderId)
-  await respondToApproval(approvalFor(approvals, B1).id, U1, 'approved')
-  await respondToApproval(approvalFor(approvals, B2).id, U2, 'approved')
-  assert.equal((await getOrder(orderId)).status, 'approved')
-
-  const u1 = await profileFor(U1)
-  const u1Client = createPgSupabaseClient(pg, { userId: U1 })
-  const u3 = await profileFor(U3)
-  const u4 = await profileFor(U4)
-
-  const pendingInvitation = await createInvitation(u1Client, u1, orderId, {
-    inviteeBusinessId: B3,
+  await asUser(U1, async () => {
+    const visible = await pg.query<{ id: string }>(
+      'select id, mode, status from public.group_order_invitations where id = $1',
+      [invitation.id],
+    )
+    assert.equal(visible.rows.length, 1)
   })
-  const finalized = await finalizeOrder(orderId, U1)
-  assert.equal(finalized.status, 'finalized')
-  const before = await getOrder(orderId)
-  const beforeItems = await itemSnapshot(orderId)
-  const beforeApprovals = await approvalsSnapshot(orderId)
-
-  await expectAppError(
-    () =>
-      createInvitation(u1Client, u1, orderId, {
-        inviteeBusinessId: B4,
-      }),
-    409,
-    'ORDER_ALREADY_FINALIZED',
-  )
-  await expectAppError(
-    () => listInvitationCandidates(u1Client, u1, orderId, {}),
-    409,
-    'ORDER_ALREADY_FINALIZED',
-  )
-  await expectAppError(
-    () =>
-      acceptInvitation(u3, pendingInvitation.id, {
-        quantity: 100,
-      }),
-    409,
-    'ORDER_ALREADY_FINALIZED',
-  )
-
-  assert.deepEqual(await getOrder(orderId), before)
-  assert.deepEqual(await itemSnapshot(orderId), beforeItems)
-  assert.deepEqual(await approvalsSnapshot(orderId), beforeApprovals)
-  assert.equal((await approvalsFor(orderId, 2)).length, 0)
-
-  // Pending invitation remains visible so the target can decline it.
-  const incoming = await listIncomingInvitations(u4)
-  assert.equal(incoming.length, 0)
-  const targetIncoming = (await listIncomingInvitations(u3)).filter(
-    (item) => item.id === pendingInvitation.id,
-  )
-  assert.equal(targetIncoming.length, 1)
-  assert.equal(targetIncoming[0].groupOrderStatus, 'finalized')
-  assert.equal(targetIncoming[0].status, 'pending')
-  await expectAppError(
-    () =>
-      acceptInvitation(u3, pendingInvitation.id, {
-        quantity: 100,
-      }),
-    409,
-    'ORDER_ALREADY_FINALIZED',
-  )
-})
-
-test('D. respons salah penerima dan cancel non-peserta ditolak; decline/cancel tidak mengubah draft dan tidak dapat diulang', async () => {
-  const {
-    acceptInvitation,
-    cancelInvitation,
-    createInvitation,
-    declineInvitation,
-    listIncomingInvitations,
-    listOrderInvitations,
-  } = await import('../src/services/invitationService.js')
-  const orderId = await createPendingOrder(
-    [
-      { businessId: B1, quantity: 100 },
-      { businessId: B2, quantity: 150 },
-    ],
-    820,
-  )
-  const [u1, u2, u3, u4, admin] = await Promise.all([
-    profileFor(U1),
-    profileFor(U2),
-    profileFor(U3),
-    profileFor(U4),
-    profileFor(UADMIN),
-  ])
-  const u1Client = createPgSupabaseClient(pg, { userId: U1 })
-  const u2Client = createPgSupabaseClient(pg, { userId: U2 })
-
-  const beforeOrder = await getOrder(orderId)
-  const beforeItems = await itemSnapshot(orderId)
-  const beforeApprovals = await approvalsSnapshot(orderId)
-
-  const invitation = await createInvitation(u1Client, u1, orderId, {
-    inviteeBusinessId: B3,
-    message: 'Silakan bergabung.',
+  for (const outsider of [U4, UADMIN]) {
+    await asUser(outsider, async () => {
+      const visible = await pg.query<{ id: string }>(
+        'select id, mode, status from public.group_order_invitations where id = $1',
+        [invitation.id],
+      )
+      assert.equal(visible.rows.length, 0)
+    })
+  }
+  await asUser(U3, async () => {
+    await expectDbError(
+      () =>
+        pg.query(
+          'select token_hash from public.group_order_invitations where id = $1',
+          [invitation.id],
+        ),
+      /permission denied/i,
+    )
+    await expectDbError(
+      () =>
+        pg.query(
+          `update public.group_order_invitations set status = 'cancelled' where id = $1`,
+          [invitation.id],
+        ),
+      /permission denied/i,
+    )
+    await expectDbError(
+      () =>
+        pg.query(
+          `insert into public.group_order_invitations (
+             group_order_id, inviter_business_id, inviter_user_id,
+             invitee_business_id, mode, invitee_email
+           ) values ($1, $2, $3, $4, 'email', 'empat@test.local')`,
+          [orderId, B1, U1, B4],
+        ),
+      /permission denied/i,
+    )
+    await expectDbError(
+      () =>
+        pg.query('delete from public.group_order_invitations where id = $1', [
+          invitation.id,
+        ]),
+      /permission denied/i,
+    )
+    await expectDbError(
+      () =>
+        pg.query(
+          `select public.accept_group_order_invitation($1::uuid, $2::uuid, 10)`,
+          [invitation.id, U3],
+        ),
+      /permission denied/i,
+    )
+    await expectDbError(
+      () =>
+        pg.query(
+          `select public.create_group_order_invitation(
+             $1::uuid, $2::uuid, 'link', null, $3::text, null
+           )`,
+          [orderId, U1, sha256('x')],
+        ),
+      /permission denied/i,
+    )
   })
+  assert.equal((await getInvitation(invitation.id)).status, 'pending')
 
   await expectAppError(
     () => acceptInvitation(u4, invitation.id, { quantity: 100 }),
@@ -843,123 +661,227 @@ test('D. respons salah penerima dan cancel non-peserta ditolak; decline/cancel t
     'FORBIDDEN',
   )
   await expectAppError(
-    () => declineInvitation(u4, invitation.id),
-    403,
-    'FORBIDDEN',
-  )
-  await expectAppError(
-    () => declineInvitation(u1, invitation.id),
-    403,
-    'FORBIDDEN',
-  )
-  await expectAppError(
-    () => cancelInvitation(u4, invitation.id),
-    403,
-    'FORBIDDEN',
-  )
-  await expectAppError(
-    () => cancelInvitation(u3, invitation.id),
-    403,
-    'FORBIDDEN',
-  )
-  await expectAppError(
-    () => cancelInvitation(admin, invitation.id),
-    403,
-    'FORBIDDEN',
-  )
-  await expectAppError(
     () => acceptInvitation(u3, randomUUID(), { quantity: 100 }),
     404,
     'INVITATION_NOT_FOUND',
   )
-  await expectAppError(
-    () => declineInvitation(u3, randomUUID()),
-    404,
-    'INVITATION_NOT_FOUND',
-  )
-  await expectAppError(
-    () => cancelInvitation(u1, randomUUID()),
-    404,
-    'INVITATION_NOT_FOUND',
-  )
+  assert.equal((await getInvitation(invitation.id)).status, 'pending')
 
-  const declined = await declineInvitation(u3, invitation.id)
-  assert.equal(declined.status, 'declined')
-  assert.equal(declined.acceptedQuantity, null)
-  assert.ok(declined.respondedAt)
-  assert.equal((await getInvitation(invitation.id)).responded_by_user_id, U3)
-  assert.deepEqual(await getOrder(orderId), beforeOrder)
-  assert.deepEqual(await itemSnapshot(orderId), beforeItems)
-  assert.deepEqual(await approvalsSnapshot(orderId), beforeApprovals)
-  assert.ok(
-    !(await listIncomingInvitations(u3)).some(
-      (item) => item.id === invitation.id,
-    ),
+  // Previous draft approvals are answered first; acceptance must reset them.
+  await respondToApproval(await approvalIdFor(orderId, B1), U1, 'approved')
+  const approved = await respondToApproval(
+    await approvalIdFor(orderId, B2),
+    U2,
+    'approved',
   )
+  assert.equal(approved.groupOrderStatus, 'approved')
+  assert.equal((await getOrder(orderId)).status, 'approved')
 
-  await expectAppError(
-    () => declineInvitation(u3, invitation.id),
-    409,
-    'INVITATION_NOT_PENDING',
-  )
-  await expectAppError(
-    () => acceptInvitation(u3, invitation.id, { quantity: 100 }),
-    409,
-    'INVITATION_NOT_PENDING',
-  )
-  await expectAppError(
-    () => cancelInvitation(u1, invitation.id),
-    409,
-    'INVITATION_NOT_PENDING',
-  )
+  const accepted = await acceptInvitation(u3, invitation.id, { quantity: 150 })
+  assert.equal(accepted.invitation.status, 'accepted')
+  assert.equal(accepted.invitation.acceptedQuantity, 150)
+  assert.ok(accepted.invitation.respondedAt)
+  assert.equal(accepted.order.status, 'pending_approval')
+  assert.equal(accepted.order.draftVersion, 2)
+  assert.equal(accepted.order.totalQuantity, 400)
+  assert.equal(accepted.order.totalAmount, 320_000)
+  assert.equal(accepted.order.supplierId, SUPPLIER_1)
 
-  // Re-invite after decline is allowed; another active participant can cancel.
-  const second = await createInvitation(u1Client, u1, orderId, {
-    inviteeBusinessId: B3,
-  })
-  assert.notEqual(second.id, invitation.id)
-  assert.equal(second.status, 'pending')
-  const cancelled = await cancelInvitation(u2, second.id)
-  assert.equal(cancelled.status, 'cancelled')
-  assert.ok(cancelled.respondedAt)
-  assert.equal((await getInvitation(second.id)).responded_by_user_id, U2)
-  assert.deepEqual(await getOrder(orderId), beforeOrder)
-  assert.deepEqual(await itemSnapshot(orderId), beforeItems)
-  assert.deepEqual(await approvalsSnapshot(orderId), beforeApprovals)
+  const order = await getOrder(orderId)
+  assert.equal(order.status, 'pending_approval')
+  assert.equal(order.draft_version, 2)
+  assert.equal(order.total_quantity, 400)
+  assert.equal(order.total_amount, 320_000)
+  assert.equal(order.supplier_id, SUPPLIER_1)
+  assert.match(order.recommendation ?? '', /Supplier Satu/)
+  assert.match(order.recommendation ?? '', /800/)
+  assert.match(order.recommendation ?? '', /400 pcs/)
 
-  await expectAppError(
-    () => cancelInvitation(u2, second.id),
-    409,
-    'INVITATION_NOT_PENDING',
+  const { rows: items } = await pg.query<{
+    business_id: string
+    quantity: number
+    unit_price: number
+    subtotal: number
+  }>(
+    `select business_id, quantity, unit_price, subtotal
+     from public.group_order_items
+     where group_order_id = $1
+     order by business_id`,
+    [orderId],
   )
-  await expectAppError(
-    () => acceptInvitation(u3, second.id, { quantity: 100 }),
-    409,
-    'INVITATION_NOT_PENDING',
-  )
-  await expectAppError(
-    () => declineInvitation(u3, second.id),
-    409,
-    'INVITATION_NOT_PENDING',
-  )
-
-  const outgoing = await listOrderInvitations(u2Client, u2, orderId)
   assert.deepEqual(
-    outgoing.map((item) => item.status).sort(),
-    ['cancelled', 'declined'],
+    items.map((item) => ({
+      businessId: item.business_id,
+      quantity: item.quantity,
+      unitPrice: item.unit_price,
+      subtotal: item.subtotal,
+    })),
+    [
+      { businessId: B1, quantity: 100, unitPrice: 800, subtotal: 80_000 },
+      { businessId: B2, quantity: 150, unitPrice: 800, subtotal: 120_000 },
+      { businessId: B3, quantity: 150, unitPrice: 800, subtotal: 120_000 },
+    ],
+  )
+
+  const v1 = await approvalsFor(orderId, 1)
+  assert.equal(v1.length, 2)
+  assert.ok(v1.every((row) => row.status === 'approved'))
+  assert.ok(v1.every((row) => row.responded_at !== null))
+  const v2 = await approvalsFor(orderId, 2)
+  assert.deepEqual(
+    v2.map((row) => ({
+      businessId: row.business_id,
+      status: row.status,
+      approverUserId: row.approver_user_id,
+      respondedAt: row.responded_at,
+      rejectionReason: row.rejection_reason,
+    })),
+    [B1, B2, B3].map((businessId) => ({
+      businessId,
+      status: 'pending',
+      approverUserId: null,
+      respondedAt: null,
+      rejectionReason: null,
+    })),
+  )
+
+  const storedAccepted = await getInvitation(invitation.id)
+  assert.equal(storedAccepted.status, 'accepted')
+  assert.equal(storedAccepted.accepted_quantity, 150)
+  assert.equal(storedAccepted.responded_by_user_id, U3)
+  assert.ok(storedAccepted.responded_at)
+  assert.equal(storedAccepted.decline_reason, null)
+
+  await expectAppError(
+    () => acceptInvitation(u3, invitation.id, { quantity: 50 }),
+    409,
+    'INVITATION_NOT_PENDING',
   )
 })
 
-test('E. accept menghitung ulang tier/pembagian, menaikkan versi, membatalkan approval lama, dan memblokir finalisasi hingga disetujui ulang', async () => {
+test('B. tolak email, alasan opsional, validasi jumlah, dan rollback saat total melebihi tier harga', async () => {
   const {
     acceptInvitation,
     createInvitation,
-    listIncomingInvitations,
+    declineInvitation,
   } = await import('../src/services/invitationService.js')
-  const { respondApproval } = await import('../src/services/approvalService.js')
-  const { finalizeGroupOrder, getGroupOrder } = await import(
-    '../src/services/orderService.js'
+
+  const orderId = await createPendingOrder(
+    [
+      { businessId: B1, quantity: 250 },
+      { businessId: B2, quantity: 250 },
+    ],
+    800,
+    SUPPLIER_1,
   )
+  const [u1, u3, u4] = await Promise.all([
+    profileFor(U1),
+    profileFor(U3),
+    profileFor(U4),
+  ])
+
+  const created = await createInvitation(u1, {
+    mode: 'email',
+    groupOrderId: orderId,
+    email: 'tiga@test.local',
+  })
+  const invitationId = created.invitation.id
+
+  const before = await orderCoreSnapshot(orderId)
+  for (const quantity of [0, -5, 1.5, 1_000_001]) {
+    await expectAppError(
+      () => acceptInvitation(u3, invitationId, { quantity }),
+      422,
+      'INVALID_QUANTITY',
+    )
+  }
+
+  // 500 existing + 150 = 650 > highest tier (599).
+  await expectAppError(
+    () => acceptInvitation(u3, invitationId, { quantity: 150 }),
+    422,
+    'SUPPLIER_CONTACT_REQUIRED',
+    /hubungi supplier/i,
+  )
+  assert.deepEqual(await orderCoreSnapshot(orderId), before)
+  const stillPending = await getInvitation(invitationId)
+  assert.equal(stillPending.status, 'pending')
+  assert.equal(stillPending.accepted_quantity, null)
+  assert.equal(stillPending.responded_by_user_id, null)
+  assert.equal(stillPending.responded_at, null)
+  assert.equal((await approvalsFor(orderId, 2)).length, 0)
+
+  await expectAppError(
+    () =>
+      declineInvitation(u3, invitationId, {
+        reason: 'x'.repeat(501),
+      }),
+    422,
+    'INVALID_DECLINE_REASON',
+  )
+  await expectAppError(
+    () => declineInvitation(u4, invitationId, { reason: 'bukan target' }),
+    403,
+    'FORBIDDEN',
+  )
+  await expectAppError(
+    () => declineInvitation(u1, invitationId, {}),
+    403,
+    'FORBIDDEN',
+  )
+  assert.equal((await getInvitation(invitationId)).status, 'pending')
+
+  const declined = await declineInvitation(u3, invitationId, {
+    reason: '  Tidak sesuai kebutuhan  ',
+  })
+  assert.equal(declined.status, 'declined')
+  assert.equal(declined.declineReason, 'Tidak sesuai kebutuhan')
+  assert.equal(declined.acceptedQuantity, null)
+  assert.ok(declined.respondedAt)
+  assert.deepEqual(await orderCoreSnapshot(orderId), before)
+  const storedDeclined = await getInvitation(invitationId)
+  assert.equal(storedDeclined.status, 'declined')
+  assert.equal(storedDeclined.decline_reason, 'Tidak sesuai kebutuhan')
+  assert.equal(storedDeclined.responded_by_user_id, U3)
+
+  await expectAppError(
+    () => declineInvitation(u3, invitationId, {}),
+    409,
+    'INVITATION_NOT_PENDING',
+  )
+  await expectAppError(
+    () => acceptInvitation(u3, invitationId, { quantity: 10 }),
+    409,
+    'INVITATION_NOT_PENDING',
+  )
+  await expectAppError(
+    () => declineInvitation(u3, randomUUID(), {}),
+    404,
+    'INVITATION_NOT_FOUND',
+  )
+
+  const second = await createInvitation(u1, {
+    mode: 'email',
+    groupOrderId: orderId,
+    email: 'tiga@test.local',
+  })
+  const declinedNoReason = await declineInvitation(u3, second.invitation.id)
+  assert.equal(declinedNoReason.status, 'declined')
+  assert.equal(declinedNoReason.declineReason, null)
+  assert.deepEqual(await orderCoreSnapshot(orderId), before)
+})
+
+test('C. tautan undangan: token acak hanya hash tersimpan, pratinjau aman, single-use dan recalculate tier', async () => {
+  const {
+    acceptInvitation,
+    acceptInvitationByToken,
+    cancelInvitation,
+    createInvitation,
+    declineInvitationByToken,
+    listIncomingInvitations,
+    listOutgoingInvitations,
+    previewInvitationLink,
+  } = await import('../src/services/invitationService.js')
 
   const orderId = await createPendingOrder(
     [
@@ -968,486 +890,591 @@ test('E. accept menghitung ulang tier/pembagian, menaikkan versi, membatalkan ap
     ],
     820,
   )
-  const v1 = await approvalsFor(orderId, 1)
-  await respondToApproval(approvalFor(v1, B1).id, U1, 'approved')
-  await respondToApproval(approvalFor(v1, B2).id, U2, 'approved')
-  assert.equal((await getOrder(orderId)).status, 'approved')
+  const [u1, u2, u3, u4, admin] = await Promise.all([
+    profileFor(U1),
+    profileFor(U2),
+    profileFor(U3),
+    profileFor(U4),
+    profileFor(UADMIN),
+  ])
 
-  const [u1, u3] = await Promise.all([profileFor(U1), profileFor(U3)])
-  const u1Client = createPgSupabaseClient(pg, { userId: U1 })
-  const u3Client = createPgSupabaseClient(pg, { userId: U3 })
-  const invitation = await createInvitation(u1Client, u1, orderId, {
-    inviteeBusinessId: B3,
-    message: 'Bergabung yuk.',
+  const created = await createInvitation(u1, {
+    mode: 'link',
+    groupOrderId: orderId,
+    message: '  Ayo gabung lewat tautan.  ',
   })
+  const token = created.token
+  assert.ok(token && token.length >= 40)
+  assert.equal(created.inviteUrl, `http://localhost:5173/invite/${encodeURIComponent(token)}`)
+  assert.equal(created.invitation.mode, 'link')
+  assert.equal(created.invitation.status, 'pending')
+  assert.equal(created.invitation.inviteeBusinessId, null)
+  assert.equal(created.invitation.inviteeEmail, null)
+  assert.equal(created.invitation.message, 'Ayo gabung lewat tautan.')
+  assert.equal("tokenHash" in created.invitation, false)
 
-  for (const quantity of [0, 1_000_001]) {
-    await expectAppError(
-      () => acceptInvitation(u3, invitation.id, { quantity }),
-      400,
-      'INVALID_DATA',
-    )
-  }
-  assert.equal((await getInvitation(invitation.id)).status, 'pending')
-  assert.equal((await getOrder(orderId)).draft_version, 1)
-
-  const accepted = await acceptInvitation(u3, invitation.id, {
-    quantity: 150,
-  })
-  assert.equal(accepted.invitation.status, 'accepted')
-  assert.equal(accepted.invitation.acceptedQuantity, 150)
-  assert.ok(accepted.invitation.respondedAt)
-  assert.equal(accepted.invitation.draftVersion, 2)
-  assert.equal(accepted.invitation.groupOrderStatus, 'pending_approval')
-  assert.equal(accepted.invitation.supplierId, SUPPLIER_1)
-  assert.equal(accepted.invitation.supplierName, 'Supplier Satu')
-  assert.equal(accepted.invitation.unitPrice, 800)
-  assert.equal(accepted.invitation.totalQuantity, 400)
-  assert.equal(accepted.invitation.totalAmount, 320000)
-
-  const order = accepted.order
-  assert.equal(order.id, orderId)
-  assert.equal(order.status, 'pending_approval')
-  assert.equal(order.draftVersion, 2)
-  assert.equal(order.supplierId, SUPPLIER_1)
-  assert.equal(order.supplier?.name, 'Supplier Satu')
-  assert.equal(order.totalQuantity, 400)
-  assert.equal(order.totalAmount, 320000)
-  assert.ok(order.recommendation)
-  assert.equal(order.items.length, 3)
-  const expectedItems = [
-    { businessId: B1, businessName: 'UMKM Satu', quantity: 100, subtotal: 80000 },
-    { businessId: B2, businessName: 'UMKM Dua', quantity: 150, subtotal: 120000 },
-    { businessId: B3, businessName: 'UMKM Tiga', quantity: 150, subtotal: 120000 },
-  ]
-  for (const expected of expectedItems) {
-    const item = order.items.find(
-      (entry) => entry.businessId === expected.businessId,
-    )
-    assert.ok(item, `item ${expected.businessId} harus ada`)
-    assert.equal(item.businessName, expected.businessName)
-    assert.equal(item.productName, 'Gelas Plastik 16 oz')
-    assert.equal(item.unit, 'pcs')
-    assert.equal(item.quantity, expected.quantity)
-    assert.equal(item.unitPrice, 800)
-    assert.equal(item.subtotal, expected.subtotal)
-  }
-  assert.equal(order.approvals.length, 3)
-  assert.deepEqual(
-    order.approvals.map((approval) => approval.businessId).sort(),
-    [B1, B2, B3],
+  const stored = await getInvitation(created.invitation.id)
+  assert.equal(stored.mode, 'link')
+  assert.equal(stored.invitee_business_id, null)
+  assert.equal(stored.invitee_email, null)
+  assert.equal(stored.token_hash, sha256(token))
+  assert.notEqual(stored.token_hash, token)
+  assert.match(stored.token_hash ?? '', /^[0-9a-f]{64}$/)
+  const { rows: rawLeakRows } = await pg.query<{ rowtext: string }>(
+    'select to_jsonb(i)::text as rowtext from public.group_order_invitations i where id = $1',
+    [created.invitation.id],
   )
-  for (const approval of order.approvals) {
-    assert.equal(approval.draftVersion, 2)
-    assert.equal(approval.status, 'pending')
-    assert.equal(approval.approverUserId, null)
-    assert.equal(approval.rejectionReason, null)
-    assert.equal(approval.respondedAt, null)
-  }
+  assert.equal(rawLeakRows[0].rowtext.includes(token), false)
 
-  const storedOrder = await getOrder(orderId)
-  assert.equal(storedOrder.status, 'pending_approval')
-  assert.equal(storedOrder.draft_version, 2)
-  assert.equal(storedOrder.supplier_id, SUPPLIER_1)
-  assert.equal(storedOrder.total_quantity, 400)
-  assert.equal(storedOrder.total_amount, 320000)
-  assert.ok(storedOrder.recommendation)
-
-  const storedInvitation = await getInvitation(invitation.id)
-  assert.equal(storedInvitation.status, 'accepted')
-  assert.equal(storedInvitation.accepted_quantity, 150)
-  assert.equal(storedInvitation.responded_by_user_id, U3)
-  assert.ok(storedInvitation.responded_at)
-
-  const v2 = await approvalsFor(orderId, 2)
-  assert.equal(v2.length, 3)
-  for (const row of v2) {
-    assert.equal(row.status, 'pending')
-    assert.equal(row.approver_user_id, null)
-  }
-  const v1After = await approvalsFor(orderId, 1)
-  assert.equal(approvalFor(v1After, B1).status, 'approved')
-  assert.equal(approvalFor(v1After, B2).status, 'approved')
-  const v1Stored = approvalFor(await approvalsFor(orderId, 1), B1)
-  await expectAppError(
-    () =>
-      respondApproval(u1, v1Stored.id, {
-        decision: 'approved',
-      }),
-    409,
-    'APPROVAL_STALE_VERSION',
-  )
-
-  // Newcomer now has workspace access.
-  const orderForNewcomer = await getGroupOrder(u3Client, orderId)
-  assert.equal(orderForNewcomer.id, orderId)
-  assert.equal(orderForNewcomer.draftVersion, 2)
-  assert.equal(orderForNewcomer.items.length, 3)
-
-  await expectAppError(
-    () => finalizeGroupOrder(u1Client, u1, orderId),
-    409,
-    'GROUP_ORDER_NOT_APPROVED',
-  )
-  assert.equal((await getOrder(orderId)).status, 'pending_approval')
-
-  const firstApproval = await respondToApproval(
-    approvalFor(v2, B1).id,
-    U1,
-    'approved',
-  )
-  assert.equal(firstApproval.groupOrderStatus, 'pending_approval')
-  const secondApproval = await respondToApproval(
-    approvalFor(v2, B2).id,
-    U2,
-    'approved',
-  )
-  assert.equal(secondApproval.groupOrderStatus, 'pending_approval')
-  await expectAppError(
-    () => finalizeGroupOrder(u1Client, u1, orderId),
-    409,
-    'GROUP_ORDER_NOT_APPROVED',
-  )
-
-  await expectAppError(
-    () => acceptInvitation(u3, invitation.id, { quantity: 150 }),
-    409,
-    'INVITATION_NOT_PENDING',
-  )
-  await expectAppError(
-    () => acceptInvitation(u3, invitation.id, { quantity: 200 }),
-    409,
-    'INVITATION_NOT_PENDING',
-  )
-  assert.ok(
-    !(await listIncomingInvitations(u3)).some(
-      (item) => item.id === invitation.id,
-    ),
-  )
-
-  const thirdApproval = await respondToApproval(
-    approvalFor(v2, B3).id,
-    U3,
-    'approved',
-  )
-  assert.equal(thirdApproval.groupOrderStatus, 'approved')
-  assert.equal(thirdApproval.draftVersion, 2)
-
-  const finalized = await finalizeGroupOrder(u1Client, u1, orderId)
-  assert.equal(finalized.status, 'finalized')
-  assert.equal(finalized.draftVersion, 2)
-  assert.equal(finalized.totalQuantity, 400)
-  assert.equal(finalized.totalAmount, 320000)
-  await expectAppError(
-    () => acceptInvitation(u3, invitation.id, { quantity: 150 }),
-    409,
-    'INVITATION_NOT_PENDING',
-  )
-})
-
-test('F. E2E dua akun UMKM baru: draft 1 peserta, undangan, decline/undang ulang, accept, revisi setelah approved, persetujuan ulang, finalisasi', async () => {
-  const { createNeed } = await import('../src/services/needService.js')
-  const {
-    createGroupOrderDraft,
-    finalizeGroupOrder,
-    getGroupOrder,
-    listGroupOrders,
-    reviseGroupOrder,
-  } = await import('../src/services/orderService.js')
-  const { listApprovals, respondApproval } = await import(
-    '../src/services/approvalService.js'
-  )
-  const {
-    acceptInvitation,
-    createInvitation,
-    declineInvitation,
-    listIncomingInvitations,
-    listInvitationCandidates,
-  } = await import('../src/services/invitationService.js')
-
-  const pa = await createNewAccount('Alfa')
-  const pb = await createNewAccount('Beta')
-  const u4Profile = await profileFor(U4)
-
-  const need = await createNeed(pa.client, pa.profile, {
-    productId: PRODUCT_ID,
-    quantity: 150,
-    note: 'Kebutuhan E2E akun baru.',
-  })
-  assert.equal(need.businessId, pa.profile.businessId)
-
-  // Prasyarat: satu UMKM dapat membuat need + draft 1 peserta.
-  const draft = await createGroupOrderDraft(pa.client, pa.profile, {
-    productId: PRODUCT_ID,
-    needIds: [need.id],
-  })
-  assert.equal(draft.status, 'pending_approval')
-  assert.equal(draft.draftVersion, 1)
-  assert.equal(draft.items.length, 1)
-  assert.equal(draft.approvals.length, 1)
-  assert.equal(draft.items[0].businessId, pa.profile.businessId)
-  assert.equal(draft.items[0].quantity, 150)
-  assert.equal(draft.items[0].unitPrice, 820)
-  assert.equal(draft.items[0].subtotal, 123000)
-  assert.equal(draft.totalQuantity, 150)
-  assert.equal(draft.totalAmount, 123000)
-  assert.equal(draft.supplierId, SUPPLIER_2)
-
-  const ownApproved = await respondApproval(
-    pa.profile,
-    draft.approvals[0].id,
-    { decision: 'approved' },
-  )
-  assert.equal(ownApproved.groupOrderStatus, 'approved')
-  assert.equal(ownApproved.draftVersion, 1)
+  const outgoing = await listOutgoingInvitations(u1)
+  const outItem = outgoing.find((item) => item.id === created.invitation.id)
+  assert.ok(outItem)
+  assert.equal(outItem.status, 'pending')
+  assert.equal('token' in outItem, false)
+  assert.equal('tokenHash' in outItem, false)
+  assert.equal('inviteUrl' in outItem, false)
   assert.equal(
-    (await getGroupOrder(pa.client, draft.id)).status,
-    'approved',
+    (await listIncomingInvitations(u3)).some(
+      (item) => item.id === created.invitation.id,
+    ),
+    false,
   )
 
-  const candidateList = await listInvitationCandidates(
-    pa.client,
-    pa.profile,
-    draft.id,
-    { search: pb.businessName },
-  )
-  assert.ok(candidateList.some((candidate) => candidate.id === pb.profile.businessId))
-
-  const firstInvite = await createInvitation(pa.client, pa.profile, draft.id, {
-    inviteeBusinessId: pb.profile.businessId,
-    message: 'Gabung untuk tier lebih murah.',
+  // Logged-out and incomplete-profile previews leak nothing about the draft.
+  const loggedOut = await previewInvitationLink(token, null, null)
+  assert.deepEqual(loggedOut, {
+    status: 'valid',
+    requiresLogin: true,
+    canRespond: false,
   })
-  const pbIncomingFirst = await listIncomingInvitations(pb.profile)
-  assert.equal(pbIncomingFirst.length, 1)
-  assert.equal(pbIncomingFirst[0].id, firstInvite.id)
-  assert.equal(pbIncomingFirst[0].orderNumber, draft.orderNumber)
-  assert.equal(pbIncomingFirst[0].productName, 'Gelas Plastik 16 oz')
-  assert.equal(pbIncomingFirst[0].inviterBusinessName, pa.businessName)
-  assert.equal(pbIncomingFirst[0].message, 'Gabung untuk tier lebih murah.')
-  assert.equal(pbIncomingFirst[0].supplierName, 'Supplier Dua')
-  assert.equal(pbIncomingFirst[0].unitPrice, 820)
-  assert.equal(pbIncomingFirst[0].groupOrderStatus, 'approved')
+  const loggedOutText = JSON.stringify(loggedOut)
+  for (const sensitive of [
+    'Gelas',
+    'UMKM Satu',
+    '820',
+    '205',
+    'orderNumber',
+    'invitation',
+    'satu@test.local',
+  ]) {
+    assert.equal(loggedOutText.includes(sensitive), false)
+  }
+  const incomplete = await previewInvitationLink(
+    token,
+    { id: randomUUID(), email: 'belum-lengkap@test.local' },
+    null,
+  )
+  assert.deepEqual(incomplete, {
+    status: 'valid',
+    requiresProfile: true,
+    canRespond: false,
+  })
+  assert.equal('invitation' in incomplete, false)
 
   await expectAppError(
-    () => getGroupOrder(pb.client, draft.id),
+    () => previewInvitationLink('token-tidak-dikenal', null, null),
+    404,
+    'INVITATION_NOT_FOUND',
+  )
+
+  const eligible = await previewInvitationLink(
+    token,
+    { id: U3, email: 'tiga@test.local' },
+    u3,
+  )
+  assert.equal(eligible.status, 'valid')
+  assert.equal(eligible.canRespond, true)
+  assert.ok(eligible.invitation)
+  assert.deepEqual(Object.keys(eligible.invitation).sort(), [
+    'expiresAt',
+    'inviterBusinessName',
+    'orderNumber',
+    'productName',
+    'productUnit',
+  ])
+  assert.equal(eligible.invitation.productName, 'Gelas Plastik 16 oz')
+  assert.equal(eligible.invitation.productUnit, 'pcs')
+  assert.equal(eligible.invitation.inviterBusinessName, 'UMKM Satu')
+  assert.equal(
+    eligible.invitation.expiresAt,
+    new Date(stored.expires_at).toISOString(),
+  )
+
+  const selfPreview = await previewInvitationLink(
+    token,
+    { id: U1, email: 'satu@test.local' },
+    u1,
+  )
+  assert.equal(selfPreview.status, 'valid')
+  assert.equal(selfPreview.canRespond, false)
+  assert.equal(selfPreview.reason, 'self')
+  assert.equal('invitation' in selfPreview, false)
+  const participantPreview = await previewInvitationLink(
+    token,
+    { id: U2, email: 'dua@test.local' },
+    u2,
+  )
+  assert.equal(participantPreview.canRespond, false)
+  assert.equal(participantPreview.reason, 'already_participant')
+
+  // Only draft participants (not admin, not outsiders/invitee) can cancel.
+  await expectAppError(
+    () => cancelInvitation(u4, created.invitation.id),
     403,
     'FORBIDDEN',
   )
-  assert.ok(
-    !(await listGroupOrders(pb.client)).some((order) => order.id === draft.id),
+  await expectAppError(
+    () => cancelInvitation(admin, created.invitation.id),
+    403,
+    'FORBIDDEN',
   )
-  assert.equal((await listApprovals(pb.client)).length, 0)
-
-  const beforeDeclineItems = await itemSnapshot(draft.id)
-  const beforeDeclineApprovals = await approvalsSnapshot(draft.id)
-  const declined = await declineInvitation(pb.profile, firstInvite.id)
-  assert.equal(declined.status, 'declined')
-  const afterDecline = await getOrder(draft.id)
-  assert.equal(afterDecline.status, 'approved')
-  assert.equal(afterDecline.draft_version, 1)
-  assert.equal(afterDecline.total_quantity, 150)
-  assert.equal(afterDecline.total_amount, 123000)
-  assert.deepEqual(await itemSnapshot(draft.id), beforeDeclineItems)
-  assert.deepEqual(await approvalsSnapshot(draft.id), beforeDeclineApprovals)
-  assert.equal((await approvalsFor(draft.id, 1)).length, 1)
-  assert.equal(
-    approvalFor(await approvalsFor(draft.id, 1), pa.profile.businessId)
-      .status,
-    'approved',
+  await expectAppError(
+    () => cancelInvitation(u3, created.invitation.id),
+    403,
+    'FORBIDDEN',
   )
-  assert.equal((await listIncomingInvitations(pb.profile)).length, 0)
+  await expectAppError(
+    () => acceptInvitationByToken(u1, token, { quantity: 100 }),
+    403,
+    'FORBIDDEN',
+  )
+  await expectAppError(
+    () => acceptInvitationByToken(u2, token, { quantity: 100 }),
+    409,
+    'ALREADY_PARTICIPANT',
+  )
+  assert.equal((await getInvitation(created.invitation.id)).status, 'pending')
 
-  const secondInvite = await createInvitation(pa.client, pa.profile, draft.id, {
-    inviteeBusinessId: pb.profile.businessId,
-  })
-  assert.equal(secondInvite.message, null)
-  assert.equal((await listIncomingInvitations(pb.profile)).length, 1)
-
-  const accepted = await acceptInvitation(pb.profile, secondInvite.id, {
-    quantity: 250,
-  })
+  const beforeAccept = await orderCoreSnapshot(orderId)
+  const accepted = await acceptInvitationByToken(u3, token, { quantity: 100 })
   assert.equal(accepted.invitation.status, 'accepted')
-  assert.equal(accepted.invitation.acceptedQuantity, 250)
-  assert.equal(accepted.order.status, 'pending_approval')
-  assert.equal(accepted.order.draftVersion, 2)
-  assert.equal(accepted.order.supplierId, SUPPLIER_1)
-  assert.equal(accepted.order.supplier?.name, 'Supplier Satu')
-  assert.equal(accepted.order.totalQuantity, 400)
-  assert.equal(accepted.order.totalAmount, 320000)
-  assert.equal(accepted.order.items.length, 2)
-  for (const item of accepted.order.items) {
-    assert.equal(item.unitPrice, 800)
-  }
-  assert.equal(accepted.order.approvals.length, 2)
-  for (const approval of accepted.order.approvals) {
-    assert.equal(approval.draftVersion, 2)
-    assert.equal(approval.status, 'pending')
-    assert.equal(approval.approverUserId, null)
-  }
+  assert.equal(accepted.invitation.acceptedQuantity, 100)
+  assert.equal(accepted.invitation.inviteeBusinessId, B3)
+  assert.equal(accepted.invitation.inviteeBusinessName, 'UMKM Tiga')
+  assert.notDeepEqual(await orderCoreSnapshot(orderId), beforeAccept)
 
-  const paApprovalsV2 = await listApprovals(pa.client)
-  assert.equal(paApprovalsV2.length, 1)
-  assert.equal(paApprovalsV2[0].status, 'pending')
-  assert.equal(paApprovalsV2[0].draftVersion, 2)
-  assert.equal(paApprovalsV2[0].groupOrderId, draft.id)
-  assert.equal(paApprovalsV2[0].groupOrder?.status, 'pending_approval')
-  const pbApprovalsV2 = await listApprovals(pb.client)
-  assert.equal(pbApprovalsV2.length, 1)
-  assert.equal(pbApprovalsV2[0].status, 'pending')
-  assert.equal(pbApprovalsV2[0].businessId, pb.profile.businessId)
-  assert.equal(pbApprovalsV2[0].draftVersion, 2)
-
-  const pbWorkspace = await getGroupOrder(pb.client, draft.id)
-  assert.equal(pbWorkspace.id, draft.id)
-  assert.equal(pbWorkspace.draftVersion, 2)
-  assert.equal(pbWorkspace.items.length, 2)
-  assert.ok(
-    (await listGroupOrders(pb.client)).some((order) => order.id === draft.id),
+  const order = await getOrder(orderId)
+  assert.equal(order.status, 'pending_approval')
+  assert.equal(order.draft_version, 2)
+  assert.equal(order.total_quantity, 350)
+  assert.equal(order.total_amount, 287_000)
+  assert.equal(order.supplier_id, SUPPLIER_2)
+  const { rows: items } = await pg.query<{
+    business_id: string
+    quantity: number
+    unit_price: number
+    subtotal: number
+  }>(
+    `select business_id, quantity, unit_price, subtotal
+     from public.group_order_items
+     where group_order_id = $1
+     order by business_id`,
+    [orderId],
   )
-  await expectAppError(
-    () => finalizeGroupOrder(pa.client, pa.profile, draft.id),
-    409,
-    'GROUP_ORDER_NOT_APPROVED',
-  )
-
-  const v2Approvals = await approvalsFor(draft.id, 2)
-  const paV2 = await respondApproval(
-    pa.profile,
-    approvalFor(v2Approvals, pa.profile.businessId).id,
-    { decision: 'approved' },
-  )
-  assert.equal(paV2.groupOrderStatus, 'pending_approval')
-  const pbV2 = await respondApproval(
-    pb.profile,
-    approvalFor(v2Approvals, pb.profile.businessId).id,
-    { decision: 'approved' },
-  )
-  assert.equal(pbV2.groupOrderStatus, 'approved')
-  assert.equal(pbV2.draftVersion, 2)
-
-  // Revisi setelah draft approved harus menginvalidasi persetujuan lama.
-  const revised = await reviseGroupOrder(pa.client, pa.profile, draft.id, {
-    items: [
-      { businessId: pa.profile.businessId, quantity: 200 },
-      { businessId: pb.profile.businessId, quantity: 250 },
+  assert.deepEqual(
+    items.map((item) => ({
+      businessId: item.business_id,
+      quantity: item.quantity,
+      unitPrice: item.unit_price,
+      subtotal: item.subtotal,
+    })),
+    [
+      { businessId: B1, quantity: 100, unitPrice: 820, subtotal: 82_000 },
+      { businessId: B2, quantity: 150, unitPrice: 820, subtotal: 123_000 },
+      { businessId: B3, quantity: 100, unitPrice: 820, subtotal: 82_000 },
     ],
-  })
-  assert.equal(revised.status, 'pending_approval')
-  assert.equal(revised.draftVersion, 3)
-  assert.equal(revised.supplierId, SUPPLIER_1)
-  assert.equal(revised.totalQuantity, 450)
-  assert.equal(revised.totalAmount, 360000)
-  assert.equal(revised.items.length, 2)
-  for (const item of revised.items) {
-    assert.equal(item.unitPrice, 800)
-  }
-  assert.equal(
-    revised.items.find((item) => item.businessId === pa.profile.businessId)
-      ?.subtotal,
-    160000,
   )
-  assert.equal(
-    revised.items.find((item) => item.businessId === pb.profile.businessId)
-      ?.subtotal,
-    200000,
+  assert.equal((await approvalsFor(orderId, 1)).length, 2)
+  const v2 = await approvalsFor(orderId, 2)
+  assert.deepEqual(
+    v2.map((row) => [row.business_id, row.status]),
+    [B1, B2, B3].map((businessId) => [businessId, 'pending']),
   )
-  assert.equal(revised.approvals.length, 2)
-  for (const approval of revised.approvals) {
-    assert.equal(approval.draftVersion, 3)
-    assert.equal(approval.status, 'pending')
-    assert.equal(approval.approverUserId, null)
-  }
+  const storedAccepted = await getInvitation(created.invitation.id)
+  assert.equal(storedAccepted.status, 'accepted')
+  assert.equal(storedAccepted.accepted_quantity, 100)
+  assert.equal(storedAccepted.responded_by_user_id, U3)
 
-  const v2AfterRevision = await approvalsFor(draft.id, 2)
-  assert.equal(approvalFor(v2AfterRevision, pa.profile.businessId).status, 'approved')
-  assert.equal(approvalFor(v2AfterRevision, pb.profile.businessId).status, 'approved')
-
-  const paApprovalsV3 = await listApprovals(pa.client)
-  assert.equal(paApprovalsV3.length, 1)
-  assert.equal(paApprovalsV3[0].draftVersion, 3)
-  assert.equal(paApprovalsV3[0].status, 'pending')
-  const pbApprovalsV3 = await listApprovals(pb.client)
-  assert.equal(pbApprovalsV3.length, 1)
-  assert.equal(pbApprovalsV3[0].draftVersion, 3)
-  assert.equal(pbApprovalsV3[0].status, 'pending')
-  assert.equal(
-    (await getGroupOrder(pb.client, draft.id)).draftVersion,
-    3,
-  )
-
+  // Single-use: second attempts fail and do not mutate the order again.
+  const afterAccept = await orderCoreSnapshot(orderId)
   await expectAppError(
-    () => finalizeGroupOrder(pb.client, pb.profile, draft.id),
+    () => acceptInvitationByToken(u3, token, { quantity: 10 }),
     409,
-    'GROUP_ORDER_NOT_APPROVED',
+    'INVITATION_NOT_PENDING',
   )
-
-  const v3Approvals = await approvalsFor(draft.id, 3)
-  await respondApproval(
-    pa.profile,
-    approvalFor(v3Approvals, pa.profile.businessId).id,
-    { decision: 'approved' },
+  await expectAppError(
+    () => acceptInvitationByToken(u4, token, { quantity: 10 }),
+    409,
+    'INVITATION_NOT_PENDING',
   )
-  const pbV3 = await respondApproval(
-    pb.profile,
-    approvalFor(v3Approvals, pb.profile.businessId).id,
-    { decision: 'approved' },
+  await expectAppError(
+    () => declineInvitationByToken(u4, token, {}),
+    409,
+    'INVITATION_NOT_PENDING',
   )
-  assert.equal(pbV3.groupOrderStatus, 'approved')
-  assert.equal(pbV3.draftVersion, 3)
-
-  // Undangan pending ke UMKM fixture tetap ada saat draft difinalisasi.
-  const lateInvite = await createInvitation(pa.client, pa.profile, draft.id, {
-    inviteeBusinessId: B4,
+  assert.deepEqual(await orderCoreSnapshot(orderId), afterAccept)
+  assert.deepEqual(await previewInvitationLink(token, null, null), {
+    status: 'used',
+    requiresLogin: true,
+    canRespond: false,
   })
-  assert.equal(lateInvite.status, 'pending')
-
-  const finalized = await finalizeGroupOrder(pb.client, pb.profile, draft.id)
-  assert.equal(finalized.status, 'finalized')
-  assert.equal(finalized.draftVersion, 3)
-  assert.equal(finalized.totalQuantity, 450)
-  assert.equal(finalized.totalAmount, 360000)
-  assert.equal(
-    (await getGroupOrder(pa.client, draft.id)).status,
-    'finalized',
+  const usedPreview = await previewInvitationLink(
+    token,
+    { id: U4, email: 'empat@test.local' },
+    u4,
   )
-  assert.equal(
-    (await getGroupOrder(pb.client, draft.id)).status,
-    'finalized',
-  )
+  assert.deepEqual(usedPreview, { status: 'used', canRespond: false })
 
+  // Admin/non-participants cannot create link invitations either.
   await expectAppError(
     () =>
-      createInvitation(pa.client, pa.profile, draft.id, {
-        inviteeBusinessId: B3,
+      createInvitation(u4, {
+        mode: 'link',
+        groupOrderId: orderId,
+      }),
+    403,
+    'FORBIDDEN',
+  )
+  await expectAppError(
+    () =>
+      createInvitation(admin, {
+        mode: 'link',
+        groupOrderId: orderId,
+      }),
+    403,
+    'FORBIDDEN',
+  )
+  await expectAppError(
+    () =>
+      createInvitation(u1, {
+        mode: 'link',
+        groupOrderId: randomUUID(),
+      }),
+    404,
+    'GROUP_ORDER_NOT_FOUND',
+  )
+})
+
+test('D. tolak dan batalkan tautan: status, alasan, hak akses, dan penolakan ulang', async () => {
+  const {
+    acceptInvitation,
+    acceptInvitationByToken,
+    cancelInvitation,
+    createInvitation,
+    declineInvitationByToken,
+    previewInvitationLink,
+  } = await import('../src/services/invitationService.js')
+
+  const orderId = await createPendingOrder(
+    [
+      { businessId: B1, quantity: 100 },
+      { businessId: B2, quantity: 150 },
+    ],
+    820,
+  )
+  const [u1, u2, u3, u4, admin] = await Promise.all([
+    profileFor(U1),
+    profileFor(U2),
+    profileFor(U3),
+    profileFor(U4),
+    profileFor(UADMIN),
+  ])
+  const before = await orderCoreSnapshot(orderId)
+
+  const linkA = await createInvitation(u1, {
+    mode: 'link',
+    groupOrderId: orderId,
+  })
+  await expectAppError(
+    () => declineInvitationByToken(u1, linkA.token!, { reason: 'diri sendiri' }),
+    403,
+    'FORBIDDEN',
+  )
+  assert.equal((await getInvitation(linkA.invitation.id)).status, 'pending')
+
+  const declined = await declineInvitationByToken(u3, linkA.token!, {
+    reason: '  Tidak minat  ',
+  })
+  assert.equal(declined.status, 'declined')
+  assert.equal(declined.declineReason, 'Tidak minat')
+  assert.equal(declined.inviteeBusinessId, B3)
+  assert.ok(declined.respondedAt)
+  assert.deepEqual(await previewInvitationLink(linkA.token!, null, null), {
+    status: 'used',
+    requiresLogin: true,
+    canRespond: false,
+  })
+  await expectAppError(
+    () => acceptInvitationByToken(u4, linkA.token!, { quantity: 10 }),
+    409,
+    'INVITATION_NOT_PENDING',
+  )
+  await expectAppError(
+    () => declineInvitationByToken(u4, linkA.token!, {}),
+    409,
+    'INVITATION_NOT_PENDING',
+  )
+  assert.deepEqual(await orderCoreSnapshot(orderId), before)
+
+  const linkB = await createInvitation(u1, {
+    mode: 'link',
+    groupOrderId: orderId,
+  })
+  await expectAppError(
+    () => cancelInvitation(u4, linkB.invitation.id),
+    403,
+    'FORBIDDEN',
+  )
+  await expectAppError(
+    () => cancelInvitation(admin, linkB.invitation.id),
+    403,
+    'FORBIDDEN',
+  )
+  const cancelled = await cancelInvitation(u2, linkB.invitation.id)
+  assert.equal(cancelled.status, 'cancelled')
+  assert.ok(cancelled.respondedAt)
+  assert.equal(cancelled.inviteeBusinessId, null)
+  assert.deepEqual(await previewInvitationLink(linkB.token!, null, null), {
+    status: 'cancelled',
+    requiresLogin: true,
+    canRespond: false,
+  })
+  await expectAppError(
+    () => acceptInvitationByToken(u3, linkB.token!, { quantity: 10 }),
+    409,
+    'INVITATION_NOT_PENDING',
+  )
+  await expectAppError(
+    () => declineInvitationByToken(u3, linkB.token!, {}),
+    409,
+    'INVITATION_NOT_PENDING',
+  )
+  await expectAppError(
+    () => cancelInvitation(u1, linkB.invitation.id),
+    409,
+    'INVITATION_NOT_PENDING',
+  )
+  assert.deepEqual(await orderCoreSnapshot(orderId), before)
+
+  // Active participant can accept a link; email endpoint still rejects links.
+  const linkC = await createInvitation(u1, {
+    mode: 'link',
+    groupOrderId: orderId,
+  })
+  await expectAppError(
+    () => acceptInvitation(u3, linkC.invitation.id, { quantity: 10 }),
+    409,
+    'INVITATION_MODE_MISMATCH',
+  )
+})
+
+test('E. tautan dan email kedaluwarsa: status turunan, 410, dan tidak mengubah draft', async () => {
+  const {
+    acceptInvitation,
+    acceptInvitationByToken,
+    cancelInvitation,
+    createInvitation,
+    declineInvitation,
+    declineInvitationByToken,
+    listIncomingInvitations,
+    listOutgoingInvitations,
+    previewInvitationLink,
+  } = await import('../src/services/invitationService.js')
+
+  const orderId = await createPendingOrder(
+    [
+      { businessId: B1, quantity: 100 },
+      { businessId: B2, quantity: 150 },
+    ],
+    820,
+  )
+  const [u1, u3] = await Promise.all([profileFor(U1), profileFor(U3)])
+  const before = await orderCoreSnapshot(orderId)
+
+  const link = await createInvitation(u1, {
+    mode: 'link',
+    groupOrderId: orderId,
+  })
+  const email = await createInvitation(u1, {
+    mode: 'email',
+    groupOrderId: orderId,
+    email: 'tiga@test.local',
+  })
+
+  for (const id of [link.invitation.id, email.invitation.id]) {
+    await pg.query(
+      `update public.group_order_invitations
+       set expires_at = now() - interval '1 hour'
+       where id = $1`,
+      [id],
+    )
+  }
+
+  assert.deepEqual(await previewInvitationLink(link.token!, null, null), {
+    status: 'expired',
+    requiresLogin: true,
+    canRespond: false,
+  })
+  assert.deepEqual(
+    await previewInvitationLink(
+      link.token!,
+      { id: U3, email: 'tiga@test.local' },
+      u3,
+    ),
+    { status: 'expired', canRespond: false },
+  )
+
+  await expectAppError(
+    () => acceptInvitationByToken(u3, link.token!, { quantity: 10 }),
+    410,
+    'INVITATION_EXPIRED',
+  )
+  await expectAppError(
+    () => declineInvitationByToken(u3, link.token!, {}),
+    410,
+    'INVITATION_EXPIRED',
+  )
+  await expectAppError(
+    () => cancelInvitation(u1, link.invitation.id),
+    410,
+    'INVITATION_EXPIRED',
+  )
+  await expectAppError(
+    () => acceptInvitation(u3, email.invitation.id, { quantity: 10 }),
+    410,
+    'INVITATION_EXPIRED',
+  )
+  await expectAppError(
+    () => declineInvitation(u3, email.invitation.id, {}),
+    410,
+    'INVITATION_EXPIRED',
+  )
+  assert.deepEqual(await orderCoreSnapshot(orderId), before)
+
+  const incoming = await listIncomingInvitations(u3)
+  assert.equal(
+    incoming.find((item) => item.id === email.invitation.id)?.status,
+    'expired',
+  )
+  const outgoing = await listOutgoingInvitations(u1)
+  assert.equal(
+    outgoing.find((item) => item.id === link.invitation.id)?.status,
+    'expired',
+  )
+
+  // Expired pending rows no longer block a fresh email invitation.
+  const fresh = await createInvitation(u1, {
+    mode: 'email',
+    groupOrderId: orderId,
+    email: 'tiga@test.local',
+  })
+  assert.equal(fresh.invitation.status, 'pending')
+  assert.notEqual(fresh.invitation.id, email.invitation.id)
+})
+
+test('F. group order finalized: pratinjau ramah, terima/buat/batalkan ditolak 409', async () => {
+  const {
+    acceptInvitationByToken,
+    cancelInvitation,
+    createInvitation,
+    previewInvitationLink,
+  } = await import('../src/services/invitationService.js')
+
+  const orderId = await createPendingOrder(
+    [
+      { businessId: B1, quantity: 100 },
+      { businessId: B2, quantity: 150 },
+    ],
+    820,
+  )
+  const [u1, u2, u3] = await Promise.all([
+    profileFor(U1),
+    profileFor(U2),
+    profileFor(U3),
+  ])
+  const link = await createInvitation(u1, {
+    mode: 'link',
+    groupOrderId: orderId,
+  })
+  await respondToApproval(await approvalIdFor(orderId, B1), U1, 'approved')
+  await respondToApproval(await approvalIdFor(orderId, B2), U2, 'approved')
+  const finalized = await finalizeOrder(orderId, U1)
+  assert.equal(finalized.status, 'finalized')
+
+  const preview = await previewInvitationLink(
+    link.token!,
+    { id: U3, email: 'tiga@test.local' },
+    u3,
+  )
+  assert.deepEqual(preview, {
+    status: 'valid',
+    canRespond: false,
+    reason: 'order_finalized',
+  })
+
+  const before = await orderCoreSnapshot(orderId)
+  await expectAppError(
+    () => acceptInvitationByToken(u3, link.token!, { quantity: 10 }),
+    409,
+    'ORDER_ALREADY_FINALIZED',
+  )
+  await expectAppError(
+    () => cancelInvitation(u1, link.invitation.id),
+    409,
+    'ORDER_ALREADY_FINALIZED',
+  )
+  await expectAppError(
+    () =>
+      createInvitation(u1, {
+        mode: 'email',
+        groupOrderId: orderId,
+        email: 'tiga@test.local',
       }),
     409,
     'ORDER_ALREADY_FINALIZED',
   )
   await expectAppError(
-    () => listInvitationCandidates(pa.client, pa.profile, draft.id, {}),
+    () =>
+      createInvitation(u1, {
+        mode: 'link',
+        groupOrderId: orderId,
+      }),
     409,
     'ORDER_ALREADY_FINALIZED',
   )
+  assert.deepEqual(await orderCoreSnapshot(orderId), before)
+})
 
-  const u4Incoming = await listIncomingInvitations(u4Profile)
-  const finalizedInvite = u4Incoming.find((item) => item.id === lateInvite.id)
-  assert.ok(finalizedInvite)
-  assert.equal(finalizedInvite.groupOrderStatus, 'finalized')
-  await expectAppError(
-    () => acceptInvitation(u4Profile, lateInvite.id, { quantity: 100 }),
-    409,
-    'ORDER_ALREADY_FINALIZED',
-  )
-  assert.equal((await getOrder(draft.id)).status, 'finalized')
-  assert.equal((await getOrder(draft.id)).draft_version, 3)
-  assert.equal((await approvalsFor(draft.id, 4)).length, 0)
+test('G. middleware auth: 401 tanpa token, profil belum lengkap 403, optional auth tetap anonim', async () => {
+  const { authenticate, optionalAuthenticate, requireCompleteProfile } =
+    await import('../src/middleware/auth.js')
 
-  const declinedLate = await declineInvitation(u4Profile, lateInvite.id)
-  assert.equal(declinedLate.status, 'declined')
-  assert.equal((await getOrder(draft.id)).status, 'finalized')
-  assert.equal((await listIncomingInvitations(u4Profile)).length, 0)
+  function runMiddleware(
+    middleware: (
+      req: never,
+      res: never,
+      next: (error?: unknown) => void,
+    ) => unknown,
+    req: Record<string, unknown>,
+  ): Promise<unknown> {
+    return new Promise((resolve) => {
+      void middleware(req as never, {} as never, (error?: unknown) =>
+        resolve(error),
+      )
+    })
+  }
 
-  // Tidak ada regresi data item/approval setelah decline undangan finalized.
-  assert.equal((await getOrder(draft.id)).total_quantity, 450)
-  assert.equal((await getOrder(draft.id)).total_amount, 360000)
+  const noHeaderReq = { header: () => undefined }
+  const authError = await runMiddleware(authenticate, noHeaderReq)
+  assert.ok(authError instanceof AppError)
+  assert.equal(authError.status, 401)
+  assert.equal(authError.code, 'UNAUTHORIZED')
+
+  const optionalError = await runMiddleware(optionalAuthenticate, noHeaderReq)
+  assert.equal(optionalError, undefined)
+
+  const profileError = await runMiddleware(requireCompleteProfile, {})
+  assert.ok(profileError instanceof AppError)
+  assert.equal(profileError.status, 403)
+  assert.equal(profileError.code, 'PROFILE_INCOMPLETE')
 })

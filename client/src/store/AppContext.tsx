@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { listApprovals } from '../services/approvals'
 import { ApiError, getErrorMessage } from '../services/api'
+import { listIncomingInvitations } from '../services/invitations'
 import {
   AuthFlowError,
   completeProfile as completeProfileRequest,
@@ -44,12 +45,14 @@ interface AppContextValue {
   profile: Profile | null
   currentBusiness: Business | null
   pendingApprovalCount: number
+  pendingInvitationCount: number
   login: (email: string, password: string) => Promise<void>
   register: (input: RegisterInput) => Promise<void>
   completeProfile: (input: CompleteProfileInput) => Promise<void>
   logout: () => Promise<void>
   retryAuth: () => void
   refreshPendingApprovals: () => Promise<void>
+  refreshPendingInvitations: () => Promise<void>
 }
 
 const AppContext = createContext<AppContextValue | null>(null)
@@ -60,6 +63,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [pendingApprovalCount, setPendingApprovalCount] = useState(0)
+  const [pendingInvitationCount, setPendingInvitationCount] = useState(0)
   const businessIdRef = useRef<string | null>(null)
   const authRequestRef = useRef(0)
 
@@ -82,6 +86,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const refreshPendingInvitations = useCallback(async () => {
+    const businessId = businessIdRef.current
+    if (!businessId) return
+    try {
+      const invitations = await listIncomingInvitations()
+      if (businessIdRef.current !== businessId) return
+      setPendingInvitationCount(
+        invitations.filter(
+          (invitation) =>
+            invitation.status === 'pending' &&
+            invitation.groupOrderStatus !== 'finalized',
+        ).length,
+      )
+    } catch {
+      // Badge jumlah undangan bersifat pelengkap; pertahankan angka terakhir.
+    }
+  }, [])
+
   const applyMe = useCallback(
     (me: MeResponse, fallbackUser: AuthUser) => {
       setUser(me.user ?? fallbackUser)
@@ -91,15 +113,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setAuthStatus('authenticated')
         setAuthError(null)
         void refreshPendingApprovals()
+        void refreshPendingInvitations()
       } else {
         setProfile(null)
         businessIdRef.current = null
         setPendingApprovalCount(0)
+        setPendingInvitationCount(0)
         setAuthStatus('incomplete')
         setAuthError(null)
       }
     },
-    [refreshPendingApprovals],
+    [refreshPendingApprovals, refreshPendingInvitations],
   )
 
   const hydrate = useCallback(async () => {
@@ -118,6 +142,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setUser(null)
         setProfile(null)
         setPendingApprovalCount(0)
+        setPendingInvitationCount(0)
         setAuthStatus('anonymous')
         return
       }
@@ -137,6 +162,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           setUser(null)
           setProfile(null)
           setPendingApprovalCount(0)
+          setPendingInvitationCount(0)
           setAuthStatus('anonymous')
           return
         }
@@ -154,6 +180,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setUser(null)
       setProfile(null)
       setPendingApprovalCount(0)
+      setPendingInvitationCount(0)
       setAuthError(getErrorMessage(error, 'Gagal memeriksa sesi Anda.'))
       setAuthStatus('error')
     }
@@ -173,6 +200,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setUser(null)
         setProfile(null)
         setPendingApprovalCount(0)
+        setPendingInvitationCount(0)
         setAuthError(null)
         setAuthStatus((current) =>
           current === 'loading' ? current : 'anonymous',
@@ -220,8 +248,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setAuthStatus('authenticated')
       setAuthError(null)
       void refreshPendingApprovals()
+      void refreshPendingInvitations()
     },
-    [refreshPendingApprovals],
+    [refreshPendingApprovals, refreshPendingInvitations],
   )
 
   const register = useCallback(
@@ -257,16 +286,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setAuthStatus('authenticated')
         setAuthError(null)
         void refreshPendingApprovals()
+        void refreshPendingInvitations()
       } catch (error) {
         setProfile(null)
         businessIdRef.current = null
         setPendingApprovalCount(0)
+        setPendingInvitationCount(0)
         setAuthStatus('incomplete')
         setAuthError(getErrorMessage(error))
         throw error
       }
     },
-    [refreshPendingApprovals],
+    [refreshPendingApprovals, refreshPendingInvitations],
   )
 
   const logout = useCallback(async () => {
@@ -275,6 +306,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setUser(null)
     setProfile(null)
     setPendingApprovalCount(0)
+    setPendingInvitationCount(0)
     setAuthError(null)
     setAuthStatus('anonymous')
   }, [])
@@ -295,12 +327,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       profile,
       currentBusiness,
       pendingApprovalCount,
+      pendingInvitationCount,
       login,
       register,
       completeProfile,
       logout,
       retryAuth,
       refreshPendingApprovals,
+      refreshPendingInvitations,
     }),
     [
       authStatus,
@@ -309,12 +343,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       profile,
       currentBusiness,
       pendingApprovalCount,
+      pendingInvitationCount,
       login,
       register,
       completeProfile,
       logout,
       retryAuth,
       refreshPendingApprovals,
+      refreshPendingInvitations,
     ],
   )
 

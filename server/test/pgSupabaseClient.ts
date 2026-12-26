@@ -89,16 +89,37 @@ const RPC_ARGS: Record<string, Array<{ name: string; type: string }>> = {
     { name: 'order_id', type: 'uuid' },
     { name: 'p_actor_user_id', type: 'uuid' },
   ],
+  create_group_order_invitation: [
+    { name: 'p_order_id', type: 'uuid' },
+    { name: 'p_actor_user_id', type: 'uuid' },
+    { name: 'p_mode', type: 'text' },
+    { name: 'p_invitee_email', type: 'text' },
+    { name: 'p_token_hash', type: 'text' },
+    { name: 'p_message', type: 'text' },
+  ],
   accept_group_order_invitation: [
     { name: 'p_invitation_id', type: 'uuid' },
     { name: 'p_actor_user_id', type: 'uuid' },
-    { name: 'p_expected_draft_version', type: 'integer' },
-    { name: 'p_supplier_id', type: 'uuid' },
-    { name: 'p_product_id', type: 'uuid' },
-    { name: 'p_total_quantity', type: 'integer' },
-    { name: 'p_total_amount', type: 'integer' },
-    { name: 'p_recommendation', type: 'text' },
-    { name: 'p_items', type: 'jsonb' },
+    { name: 'p_quantity', type: 'integer' },
+  ],
+  accept_group_order_invitation_by_token: [
+    { name: 'p_token_hash', type: 'text' },
+    { name: 'p_actor_user_id', type: 'uuid' },
+    { name: 'p_quantity', type: 'integer' },
+  ],
+  decline_group_order_invitation: [
+    { name: 'p_invitation_id', type: 'uuid' },
+    { name: 'p_actor_user_id', type: 'uuid' },
+    { name: 'p_reason', type: 'text' },
+  ],
+  decline_group_order_invitation_by_token: [
+    { name: 'p_token_hash', type: 'text' },
+    { name: 'p_actor_user_id', type: 'uuid' },
+    { name: 'p_reason', type: 'text' },
+  ],
+  cancel_group_order_invitation: [
+    { name: 'p_invitation_id', type: 'uuid' },
+    { name: 'p_actor_user_id', type: 'uuid' },
   ],
 }
 

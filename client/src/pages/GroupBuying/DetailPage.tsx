@@ -12,11 +12,11 @@ import {
   SearchX,
   ShieldCheck,
   TriangleAlert,
+  UserPlus,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { EmptyState } from '../../components/shared/EmptyState'
-import { OrderInvitationsSection } from '../../components/shared/OrderInvitationsSection'
 import { PageError, PageLoading } from '../../components/shared/PageState'
 import { StatusBadge } from '../../components/shared/StatusBadge'
 import { Button } from '../../components/ui/Button'
@@ -921,11 +921,30 @@ export default function GroupOrderDetailPage() {
           </section>
 
           {isActiveParticipant && order.status !== 'finalized' && (
-            <OrderInvitationsSection
-              orderId={order.id}
-              orderNumber={order.orderNumber}
-              unit={unit}
-            />
+            <section
+              aria-labelledby="order-invitations-shortcut-heading"
+              className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-5 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="min-w-0">
+                <h2
+                  id="order-invitations-shortcut-heading"
+                  className="text-xs font-bold tracking-wider text-brand-dark uppercase"
+                >
+                  Undang UMKM lain
+                </h2>
+                <p className="mt-2 text-sm leading-relaxed text-muted">
+                  Kirim undangan lewat email terdaftar Himpun atau tautan sekali
+                  pakai untuk draft {order.orderNumber} dari menu Undangan.
+                </p>
+              </div>
+              <Link
+                to={`/app/invitations?tab=create&orderId=${encodeURIComponent(order.id)}`}
+                className={buttonClassName('secondary', 'shrink-0')}
+              >
+                <UserPlus className="size-4" aria-hidden="true" />
+                Buat Undangan
+              </Link>
+            </section>
           )}
         </div>
 

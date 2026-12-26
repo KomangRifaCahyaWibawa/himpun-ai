@@ -4,11 +4,14 @@ export type NeedStatus = 'open' | 'matched' | 'drafted' | 'cancelled'
 
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected'
 
+export type InvitationMode = 'email' | 'link'
+
 export type InvitationStatus =
   | 'pending'
   | 'accepted'
   | 'declined'
   | 'cancelled'
+  | 'expired'
 
 export type GroupOrderStatus =
   | 'draft'
@@ -197,34 +200,26 @@ export interface GroupOrder {
   updatedAt: string
 }
 
-export interface InvitationCandidate {
-  id: string
-  name: string
-  businessType: string
-}
-
 export interface GroupOrderInvitation {
   id: string
   groupOrderId: string
   orderNumber: string
+  mode: InvitationMode
   status: InvitationStatus
   message: string | null
   acceptedQuantity: number | null
+  declineReason: string | null
   inviterBusinessId: string
   inviterBusinessName: string | null
   inviterUserName: string | null
-  inviteeBusinessId: string
+  inviteeBusinessId: string | null
   inviteeBusinessName: string | null
+  inviteeEmail: string | null
   productId: string | null
   productName: string | null
   productUnit: string | null
-  supplierId: string
-  supplierName: string | null
-  draftVersion: number
   groupOrderStatus: GroupOrderStatus
-  totalQuantity: number
-  totalAmount: number
-  unitPrice: number | null
+  expiresAt: string
   respondedAt: string | null
   createdAt: string
   updatedAt: string
@@ -233,6 +228,36 @@ export interface GroupOrderInvitation {
 export interface InvitationAcceptResult {
   invitation: GroupOrderInvitation
   order: GroupOrder
+}
+
+export interface CreateInvitationResult {
+  invitation: GroupOrderInvitation
+  inviteUrl?: string
+  token?: string
+}
+
+export type InvitationLinkStatus = 'valid' | 'expired' | 'used' | 'cancelled'
+
+export type InvitationLinkReason =
+  | 'order_finalized'
+  | 'self'
+  | 'already_participant'
+
+export interface InvitationLinkPreviewInvitation {
+  orderNumber: string
+  productName: string | null
+  productUnit: string | null
+  inviterBusinessName: string | null
+  expiresAt: string
+}
+
+export interface InvitationLinkPreview {
+  status: InvitationLinkStatus
+  canRespond: boolean
+  requiresLogin?: boolean
+  requiresProfile?: boolean
+  reason?: InvitationLinkReason
+  invitation?: InvitationLinkPreviewInvitation
 }
 
 export interface AgentStep {

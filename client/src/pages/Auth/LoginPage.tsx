@@ -7,7 +7,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate } from 'react-router'
+import { Link, Navigate, useSearchParams } from 'react-router'
 import { AuthLayout } from '../../components/layout/AuthLayout'
 import { Brand } from '../../components/shared/Brand'
 import { Button } from '../../components/ui/Button'
@@ -15,6 +15,7 @@ import { TextField } from '../../components/ui/FormFields'
 import { DEMO_PASSWORD, demoAccounts } from '../../data/demoAccounts'
 import { getAuthErrorMessage } from '../../services/auth'
 import { useApp } from '../../store/AppContext'
+import { sanitizeReturnTo, withReturnTo } from '../../utils/returnTo'
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -25,6 +26,8 @@ interface FieldErrors {
 
 export default function LoginPage() {
   const { login, authStatus, authError, retryAuth } = useApp()
+  const [searchParams] = useSearchParams()
+  const returnTo = sanitizeReturnTo(searchParams.get('returnTo'))
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [errors, setErrors] = useState<FieldErrors>({})
@@ -77,11 +80,13 @@ export default function LoginPage() {
   }
 
   if (authStatus === 'authenticated') {
-    return <Navigate to="/app/dashboard" replace />
+    return <Navigate to={returnTo ?? '/app/dashboard'} replace />
   }
 
   if (authStatus === 'incomplete') {
-    return <Navigate to="/register?complete=1" replace />
+    return (
+      <Navigate to={withReturnTo('/register?complete=1', returnTo)} replace />
+    )
   }
 
   const isPending = pendingAction !== null
@@ -220,7 +225,7 @@ export default function LoginPage() {
       <p className="mt-5 text-sm text-muted">
         Belum punya akun?{' '}
         <Link
-          to="/register"
+          to={withReturnTo('/register', returnTo)}
           className="inline-flex min-h-11 items-center font-semibold text-brand underline-offset-4 hover:underline"
         >
           Daftar sebagai UMKM

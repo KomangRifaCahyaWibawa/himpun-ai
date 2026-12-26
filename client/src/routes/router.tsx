@@ -13,6 +13,10 @@ export const router = createBrowserRouter([
   { path: '/login', lazy: page(() => import('../pages/Auth/LoginPage')) },
   { path: '/register', lazy: page(() => import('../pages/Auth/RegisterPage')) },
   {
+    path: '/invite/:token',
+    lazy: page(() => import('../pages/Invitations/InviteLinkPage')),
+  },
+  {
     path: '/app',
     element: <ProtectedRoute />,
     children: [
@@ -42,6 +46,10 @@ export const router = createBrowserRouter([
           {
             path: 'approvals/:approvalId',
             lazy: page(() => import('../pages/Approval/DetailPage')),
+          },
+          {
+            path: 'invitations',
+            lazy: page(() => import('../pages/Invitations')),
           },
           { path: 'orders', lazy: page(() => import('../pages/Orders')) },
         ],

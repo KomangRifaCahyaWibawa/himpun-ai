@@ -1,42 +1,39 @@
 import type {
+  CreateInvitationResult,
   GroupOrderInvitation,
   InvitationAcceptResult,
-  InvitationCandidate,
+  InvitationLinkPreview,
 } from '../types'
 import { apiRequest } from './api'
 
-export function searchInvitationCandidates(
-  orderId: string,
-  search: string,
-): Promise<InvitationCandidate[]> {
-  const params = new URLSearchParams()
-  if (search.trim()) params.set('search', search.trim())
-  const query = params.toString()
-  return apiRequest<InvitationCandidate[]>(
-    `/api/group-orders/${encodeURIComponent(orderId)}/invitation-candidates${query ? `?${query}` : ''}`,
-  )
-}
-
-export function listOrderInvitations(
-  orderId: string,
-): Promise<GroupOrderInvitation[]> {
-  return apiRequest<GroupOrderInvitation[]>(
-    `/api/group-orders/${encodeURIComponent(orderId)}/invitations`,
-  )
-}
-
-export function createInvitation(
-  orderId: string,
-  input: { inviteeBusinessId: string; message?: string },
-): Promise<GroupOrderInvitation> {
-  return apiRequest<GroupOrderInvitation>(
-    `/api/group-orders/${encodeURIComponent(orderId)}/invitations`,
-    { method: 'POST', body: input },
-  )
-}
+export type CreateInvitationInput =
+  | {
+      mode: 'email'
+      groupOrderId: string
+      email: string
+      message?: string
+    }
+  | {
+      mode: 'link'
+      groupOrderId: string
+      message?: string
+    }
 
 export function listIncomingInvitations(): Promise<GroupOrderInvitation[]> {
   return apiRequest<GroupOrderInvitation[]>('/api/invitations/incoming')
+}
+
+export function listOutgoingInvitations(): Promise<GroupOrderInvitation[]> {
+  return apiRequest<GroupOrderInvitation[]>('/api/invitations/outgoing')
+}
+
+export function createInvitation(
+  input: CreateInvitationInput,
+): Promise<CreateInvitationResult> {
+  return apiRequest<CreateInvitationResult>('/api/invitations', {
+    method: 'POST',
+    body: input,
+  })
 }
 
 export function acceptInvitation(
@@ -49,10 +46,14 @@ export function acceptInvitation(
   )
 }
 
-export function declineInvitation(id: string): Promise<GroupOrderInvitation> {
+export function declineInvitation(
+  id: string,
+  reason?: string,
+): Promise<GroupOrderInvitation> {
+  const body = reason?.trim() ? { reason: reason.trim() } : {}
   return apiRequest<GroupOrderInvitation>(
     `/api/invitations/${encodeURIComponent(id)}/decline`,
-    { method: 'POST' },
+    { method: 'POST', body },
   )
 }
 
@@ -60,5 +61,35 @@ export function cancelInvitation(id: string): Promise<GroupOrderInvitation> {
   return apiRequest<GroupOrderInvitation>(
     `/api/invitations/${encodeURIComponent(id)}/cancel`,
     { method: 'POST' },
+  )
+}
+
+export function previewInvitationLink(
+  token: string,
+): Promise<InvitationLinkPreview> {
+  return apiRequest<InvitationLinkPreview>(
+    `/api/invitations/link/${encodeURIComponent(token)}`,
+    { auth: 'optional' },
+  )
+}
+
+export function acceptInvitationByToken(
+  token: string,
+  quantity: number,
+): Promise<InvitationAcceptResult> {
+  return apiRequest<InvitationAcceptResult>(
+    `/api/invitations/link/${encodeURIComponent(token)}/accept`,
+    { method: 'POST', body: { quantity } },
+  )
+}
+
+export function declineInvitationByToken(
+  token: string,
+  reason?: string,
+): Promise<GroupOrderInvitation> {
+  const body = reason?.trim() ? { reason: reason.trim() } : {}
+  return apiRequest<GroupOrderInvitation>(
+    `/api/invitations/link/${encodeURIComponent(token)}/decline`,
+    { method: 'POST', body },
   )
 }

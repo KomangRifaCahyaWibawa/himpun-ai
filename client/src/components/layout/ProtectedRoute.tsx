@@ -1,11 +1,13 @@
 import { CircleAlert, LoaderCircle, RefreshCw } from 'lucide-react'
-import { Navigate, Outlet } from 'react-router'
+import { Navigate, Outlet, useLocation } from 'react-router'
 import { useApp } from '../../store/AppContext'
+import { withReturnTo } from '../../utils/returnTo'
 import { Brand } from '../shared/Brand'
 import { Button } from '../ui/Button'
 
 export default function ProtectedRoute() {
   const { authStatus, authError, retryAuth } = useApp()
+  const location = useLocation()
 
   if (authStatus === 'loading') {
     return (
@@ -53,11 +55,27 @@ export default function ProtectedRoute() {
   }
 
   if (authStatus === 'anonymous') {
-    return <Navigate to="/login" replace />
+    return (
+      <Navigate
+        to={withReturnTo(
+          '/login',
+          `${location.pathname}${location.search}${location.hash}`,
+        )}
+        replace
+      />
+    )
   }
 
   if (authStatus === 'incomplete') {
-    return <Navigate to="/register?complete=1" replace />
+    return (
+      <Navigate
+        to={withReturnTo(
+          '/register?complete=1',
+          `${location.pathname}${location.search}${location.hash}`,
+        )}
+        replace
+      />
+    )
   }
 
   return <Outlet />

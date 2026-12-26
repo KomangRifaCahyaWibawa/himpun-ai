@@ -20,7 +20,7 @@ export class ApiError extends Error {
 interface RequestOptions {
   method?: 'GET' | 'POST'
   body?: unknown
-  auth?: boolean
+  auth?: boolean | 'optional'
 }
 
 interface ErrorPayload {
@@ -48,15 +48,20 @@ export async function apiRequest<T>(
       error,
     } = await supabase.auth.getSession()
 
-    if (error || !session) {
-      throw new ApiError(
-        401,
-        'UNAUTHORIZED',
-        'Sesi Anda telah berakhir. Silakan masuk kembali.',
-      )
+    if (auth === 'optional') {
+      if (!error && session) {
+        headers.Authorization = `Bearer ${session.access_token}`
+      }
+    } else {
+      if (error || !session) {
+        throw new ApiError(
+          401,
+          'UNAUTHORIZED',
+          'Sesi Anda telah berakhir. Silakan masuk kembali.',
+        )
+      }
+      headers.Authorization = `Bearer ${session.access_token}`
     }
-
-    headers.Authorization = `Bearer ${session.access_token}`
   }
 
   let response: Response

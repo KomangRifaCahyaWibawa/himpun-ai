@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   LoaderCircle,
   LogOut,
+  MailPlus,
   Package,
   ShieldCheck,
   Users,
@@ -31,11 +32,18 @@ const navItems: NavItem[] = [
   { to: '/app/procurement', label: 'AI Procurement', icon: Bot },
   { to: '/app/group-orders', label: 'Group Buying', icon: Users },
   { to: '/app/approvals', label: 'Persetujuan', icon: ShieldCheck },
+  { to: '/app/invitations', label: 'Undangan', icon: MailPlus },
   { to: '/app/orders', label: 'Riwayat Pesanan', icon: History },
 ]
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
-  const { profile, currentBusiness, pendingApprovalCount, logout } = useApp()
+  const {
+    profile,
+    currentBusiness,
+    pendingApprovalCount,
+    pendingInvitationCount,
+    logout,
+  } = useApp()
   const navigate = useNavigate()
   const [loggingOut, setLoggingOut] = useState(false)
   const [logoutError, setLogoutError] = useState<string | null>(null)
@@ -77,6 +85,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           {navItems.map((item, index) => {
             const Icon = item.icon
             const isApprovals = item.to === '/app/approvals'
+            const isInvitations = item.to === '/app/invitations'
             return (
               <li key={item.to}>
                 <NavLink
@@ -120,6 +129,15 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                           <span className="sr-only">
                             {' '}
                             menunggu persetujuan
+                          </span>
+                        </span>
+                      )}
+                      {isInvitations && pendingInvitationCount > 0 && (
+                        <span className="ml-auto inline-flex min-w-6 shrink-0 items-center justify-center rounded-full border border-emerald-200/70 bg-[#DCFCE7] px-1.5 py-0.5 text-[11px] leading-none font-bold text-[#14532D] tabular-nums">
+                          {pendingInvitationCount}
+                          <span className="sr-only">
+                            {' '}
+                            undangan menunggu respons
                           </span>
                         </span>
                       )}
@@ -179,12 +197,13 @@ export default function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const mobileDialogRef = useRef<HTMLDialogElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const { refreshPendingApprovals } = useApp()
+  const { refreshPendingApprovals, refreshPendingInvitations } = useApp()
   const location = useLocation()
 
   useEffect(() => {
     void refreshPendingApprovals()
-  }, [location.pathname, refreshPendingApprovals])
+    void refreshPendingInvitations()
+  }, [location.pathname, refreshPendingApprovals, refreshPendingInvitations])
 
   useEffect(() => {
     const dialog = mobileDialogRef.current

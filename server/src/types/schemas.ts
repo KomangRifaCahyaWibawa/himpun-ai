@@ -103,22 +103,39 @@ export const reviseGroupOrderBodySchema = z
   })
   .strict()
 
-export const invitationCandidateQuerySchema = z
-  .object({
-    search: optionalQueryString(100),
-  })
-  .strict()
+export const createInvitationBodySchema = z.discriminatedUnion('mode', [
+  z
+    .object({
+      mode: z.literal('email'),
+      groupOrderId: uuid,
+      email: z.string().trim().email().max(254),
+      message: z.string().trim().max(500).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      mode: z.literal('link'),
+      groupOrderId: uuid,
+      message: z.string().trim().max(500).optional(),
+    })
+    .strict(),
+])
 
-export const createInvitationBodySchema = z
+export const tokenParamSchema = z
   .object({
-    inviteeBusinessId: uuid,
-    message: z.string().trim().max(500).optional(),
+    token: z.string().trim().min(1).max(200),
   })
   .strict()
 
 export const acceptInvitationBodySchema = z
   .object({
     quantity: z.number().int().min(1).max(1_000_000),
+  })
+  .strict()
+
+export const declineInvitationBodySchema = z
+  .object({
+    reason: z.string().trim().max(500).optional(),
   })
   .strict()
 
@@ -139,8 +156,7 @@ export type CreateNeedBody = z.infer<typeof createNeedBodySchema>
 export type CreateGroupOrderBody = z.infer<typeof createGroupOrderBodySchema>
 export type ReviseGroupOrderBody = z.infer<typeof reviseGroupOrderBodySchema>
 export type RespondApprovalBody = z.infer<typeof respondApprovalBodySchema>
-export type InvitationCandidateQuery = z.infer<
-  typeof invitationCandidateQuerySchema
->
 export type CreateInvitationBody = z.infer<typeof createInvitationBodySchema>
 export type AcceptInvitationBody = z.infer<typeof acceptInvitationBodySchema>
+export type DeclineInvitationBody = z.infer<typeof declineInvitationBodySchema>
+export type TokenParam = z.infer<typeof tokenParamSchema>

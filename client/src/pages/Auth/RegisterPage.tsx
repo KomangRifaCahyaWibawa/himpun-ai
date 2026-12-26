@@ -6,7 +6,7 @@ import {
   UserPlus,
 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { AuthLayout } from '../../components/layout/AuthLayout'
 import { Brand } from '../../components/shared/Brand'
 import { Button } from '../../components/ui/Button'
@@ -14,6 +14,7 @@ import { SelectField, TextField } from '../../components/ui/FormFields'
 import { ApiError, getErrorMessage } from '../../services/api'
 import { AuthFlowError, getAuthErrorMessage } from '../../services/auth'
 import { useApp } from '../../store/AppContext'
+import { sanitizeReturnTo, withReturnTo } from '../../utils/returnTo'
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -46,6 +47,8 @@ export default function RegisterPage() {
     retryAuth,
   } = useApp()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const returnTo = sanitizeReturnTo(searchParams.get('returnTo'))
   const [ownerName, setOwnerName] = useState('')
   const [businessName, setBusinessName] = useState('')
   const [businessType, setBusinessType] = useState('')
@@ -104,7 +107,7 @@ export default function RegisterPage() {
   }
 
   if (authStatus === 'authenticated') {
-    return <Navigate to="/app/dashboard" replace />
+    return <Navigate to={returnTo ?? '/app/dashboard'} replace />
   }
 
   const completingProfile = authStatus === 'incomplete'
@@ -231,7 +234,7 @@ export default function RegisterPage() {
     setFormError(null)
     try {
       await logout()
-      navigate('/login', { replace: true })
+      navigate(withReturnTo('/login', returnTo), { replace: true })
     } catch (error) {
       setFormError(getErrorMessage(error, 'Gagal keluar. Silakan coba lagi.'))
       setLoggingOut(false)
@@ -472,7 +475,7 @@ export default function RegisterPage() {
         <p className="mt-5 text-sm text-muted">
           Sudah punya akun?{' '}
           <Link
-            to="/login"
+            to={withReturnTo('/login', returnTo)}
             className="inline-flex min-h-11 items-center font-semibold text-brand underline-offset-4 hover:underline"
           >
             Masuk di sini

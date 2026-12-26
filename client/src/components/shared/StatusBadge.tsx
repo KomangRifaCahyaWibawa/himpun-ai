@@ -47,6 +47,7 @@ const statusConfig: Record<
   accepted: { label: 'Diterima', tone: 'success', icon: CheckCircle2 },
   declined: { label: 'Ditolak', tone: 'danger', icon: XCircle },
   cancelled: { label: 'Dibatalkan', tone: 'neutral', icon: XCircle },
+  expired: { label: 'Kedaluwarsa', tone: 'neutral', icon: Clock3 },
 }
 
 const toneClassNames: Record<BadgeTone, string> = {
