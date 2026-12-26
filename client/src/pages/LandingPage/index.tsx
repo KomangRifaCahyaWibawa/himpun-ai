@@ -15,23 +15,26 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from 'react'
 import { Link } from 'react-router'
 import { Brand } from '../../components/shared/Brand'
-import { StatusBadge } from '../../components/shared/StatusBadge'
 import { useApp } from '../../store/AppContext'
-import { formatRupiah, getInitials } from '../../utils/format'
+import { formatRupiah } from '../../utils/format'
 import { MobileNavSheet } from './MobileNavSheet'
-import { LetterWave } from './motion/LetterWave'
-import { PixelCloudCanvas } from './motion/PixelCloudCanvas'
+import { HeroHeadline } from './motion/HeroHeadline'
+import { HeroWorkflow } from './motion/HeroWorkflow'
+import { HeroPixelCurtain } from './motion/HeroPixelCurtain'
 import { PixelDivider } from './motion/PixelDivider'
 import { PixelSweepHeading } from './motion/PixelSweepHeading'
 import { PriceOdometer } from './motion/PriceOdometer'
 import { ProcurementStory } from './motion/ProcurementStory'
 import { ScrollScrubText } from './motion/ScrollScrubText'
 import { SpecScrollStrip } from './motion/SpecScrollStrip'
+import { useHeroIntro } from './motion/useHeroIntro'
 import { useReducedMotion } from './motion/useReducedMotion'
+import { useScrollProgress } from './motion/useScrollProgress'
 import { scenario } from './scenario'
 
 const sectionLinks = [
@@ -138,6 +141,13 @@ function Eyebrow({
 export default function LandingPage() {
   const { profile, currentBusiness } = useApp()
   const reduced = useReducedMotion()
+  const introStage = useHeroIntro(reduced)
+  const heroSectionRef = useRef<HTMLElement>(null)
+  useScrollProgress(heroSectionRef, {
+    start: 0,
+    end: -0.1,
+    property: '--hero-scroll',
+  })
   const product = scenario.product
   const unit = product.unit
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
@@ -178,14 +188,16 @@ export default function LandingPage() {
   )
 
   return (
-    <div className="min-h-dvh bg-canvas">
+    <div className="min-h-dvh bg-canvas" data-hero-stage={introStage}>
+      {introStage === 'running' && !reduced ? <HeroPixelCurtain /> : null}
       <a href="#konten-utama" className={skipLinkClassName}>
         Lewati ke konten utama
       </a>
 
       {/* Floating Pill Navbar */}
       <header
-        className={`fixed inset-x-0 top-3 px-3 sm:top-4 sm:px-6 ${
+        style={{ '--hero-reveal-delay': '560ms' } as CSSProperties}
+        className={`hero-hide-intro hero-reveal fixed inset-x-0 top-3 px-3 sm:top-4 sm:px-6 ${
           mobileNavOpen ? 'z-50' : 'z-40'
         }`}
       >
@@ -298,30 +310,30 @@ export default function LandingPage() {
 
       <main id="konten-utama" tabIndex={-1} className="focus:outline-none">
         {/* Hero */}
-        <section className="relative isolate overflow-hidden border-b border-line bg-canvas">
-          <PixelCloudCanvas />
+        <section
+          ref={heroSectionRef}
+          className="relative isolate overflow-hidden border-b border-line bg-canvas"
+        >
           <div className="relative z-10 mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-4 pt-28 pb-16 sm:px-6 sm:pt-32 lg:grid-cols-[minmax(0,1.04fr)_minmax(0,0.96fr)] lg:gap-12 lg:px-8 lg:pt-36 lg:pb-24">
-            <div className="min-w-0">
-              <Eyebrow>Pengadaan kolektif untuk UMKM</Eyebrow>
-              <h1
-                aria-label="Satukan kebutuhan usaha, jangkau harga grosir."
-                className="mt-5 font-serif text-[2.4rem] leading-[1.04] tracking-[-0.01em] text-ink sm:text-5xl xl:text-[3.5rem]"
+            <div className="hero-hide-intro min-w-0">
+              <div className="hero-reveal">
+                <Eyebrow>Pengadaan kolektif untuk UMKM</Eyebrow>
+              </div>
+              <HeroHeadline stage={introStage} reduced={reduced} />
+              <p
+                style={{ '--hero-reveal-delay': '430ms' } as CSSProperties}
+                className="hero-reveal mt-6 max-w-xl text-base leading-relaxed text-muted sm:text-lg"
               >
-                <span className="block">
-                  <LetterWave text="Satukan kebutuhan usaha," baseDelay={0} step={16} />
-                </span>
-                <span className="block text-brand italic">
-                  <LetterWave text="jangkau harga grosir." baseDelay={280} step={16} />
-                </span>
-              </h1>
-              <p className="mt-6 max-w-xl text-base leading-relaxed text-muted sm:text-lg">
                 Gabungkan kebutuhan pengadaan usaha Anda dengan UMKM lain yang
                 spesifikasinya sama. Himpun membandingkan harga dari data
                 supplier, membagi biaya secara terbuka, dan menahan pesanan
                 sampai semua peserta setuju.
               </p>
 
-              <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+              <div
+                style={{ '--hero-reveal-delay': '480ms' } as CSSProperties}
+                className="hero-reveal mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap"
+              >
                 {profile ? (
                   <Link to="/app/dashboard" className={primaryCtaClassName}>
                     Buka Dashboard
@@ -340,7 +352,10 @@ export default function LandingPage() {
               </div>
 
               {!profile && (
-                <p className="mt-4 text-sm text-muted">
+                <p
+                  style={{ '--hero-reveal-delay': '530ms' } as CSSProperties}
+                  className="hero-reveal mt-4 text-sm text-muted"
+                >
                   Sudah punya akun?{' '}
                   <Link
                     to="/login"
@@ -351,7 +366,10 @@ export default function LandingPage() {
                 </p>
               )}
 
-              <ul className="mt-8 flex flex-wrap gap-x-5 gap-y-2.5 text-sm text-ink">
+              <ul
+                style={{ '--hero-reveal-delay': '570ms' } as CSSProperties}
+                className="hero-reveal mt-8 flex flex-wrap gap-x-5 gap-y-2.5 text-sm text-ink"
+              >
                 {trustPoints.map((point) => (
                   <li key={point} className="flex items-center gap-1.5">
                     <CheckCircle2
@@ -364,156 +382,16 @@ export default function LandingPage() {
               </ul>
             </div>
 
-            <div className="mx-auto w-full min-w-0 max-w-xl lg:max-w-none">
-              <div className="relative overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_28px_70px_-42px_rgba(15,41,30,0.55)]">
-                <div className="flex flex-col gap-3 border-b border-line px-5 py-4 min-[440px]:flex-row min-[440px]:items-start min-[440px]:justify-between sm:px-6">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <span
-                      className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-light font-serif text-lg font-bold text-brand-dark"
-                      aria-hidden="true"
-                    >
-                      H
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-[11px] leading-snug font-bold tracking-[0.14em] text-muted uppercase">
-                        Draft group order · {scenario.draftNumber}
-                      </p>
-                      <p className="mt-1 text-base leading-snug font-bold text-ink">
-                        {product.name}
-                      </p>
-                    </div>
-                  </div>
-                  <StatusBadge status="pending_approval" className="self-start" />
-                </div>
-
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-canvas/70 px-5 py-2.5 text-xs text-muted sm:px-6">
-                  <span className="font-semibold text-ink">{product.size}</span>
-                  <span
-                    className="size-1 rounded-[1px] bg-brand-accent"
-                    aria-hidden="true"
-                  />
-                  <span>{product.material}</span>
-                  <span
-                    className="size-1 rounded-[1px] bg-brand-accent"
-                    aria-hidden="true"
-                  />
-                  <span>Satuan {unit}</span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-px border-b border-line bg-line">
-                  <div className="bg-surface px-4 py-4 sm:px-6">
-                    <p className="text-xs text-muted">Total kebutuhan</p>
-                    <p className="mt-1 text-xl font-extrabold tracking-tight tabular-nums text-ink sm:text-2xl">
-                      {scenario.totalQuantity}{' '}
-                      <span className="text-sm font-semibold text-muted">
-                        {unit}
-                      </span>
-                    </p>
-                  </div>
-                  <div className="bg-surface px-4 py-4 sm:px-6">
-                    <p className="text-xs text-muted">Harga grosir terpilih</p>
-                    <p className="mt-1 text-xl font-extrabold tracking-tight tabular-nums whitespace-nowrap text-brand-dark sm:text-2xl">
-                      {formatRupiah(scenario.unitPrice)}
-                      <span className="text-sm font-semibold text-muted">
-                        /{unit}
-                      </span>
-                    </p>
-                  </div>
-                </div>
-
-                <div className="px-5 py-4 sm:px-6">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <p className="font-bold tracking-wider text-muted uppercase">
-                      Peserta & pembagian
-                    </p>
-                    <p className="tabular-nums text-muted">
-                      {scenario.approvedCount}/{scenario.participantCount}{' '}
-                      disetujui
-                    </p>
-                  </div>
-                  <div
-                    className="mt-3 flex h-2 overflow-hidden rounded-full bg-canvas"
-                    aria-hidden="true"
-                  >
-                    {scenario.participants.map((participant, index) => (
-                      <span
-                        key={participant.id}
-                        className={
-                          index === 0
-                            ? 'bg-brand'
-                            : index === 1
-                              ? 'bg-brand-accent'
-                              : 'bg-pixel-3'
-                        }
-                        style={{ flexGrow: participant.quantity }}
-                      />
-                    ))}
-                  </div>
-                  <ul className="mt-4 space-y-3">
-                    {scenario.participants.map((participant, index) => (
-                      <li
-                        key={participant.id}
-                        className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2"
-                      >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <span
-                            className={`flex size-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-                              index === 0
-                                ? 'bg-brand text-white'
-                                : index === 1
-                                  ? 'bg-brand-accent text-white'
-                                  : 'bg-pixel-2 text-brand-dark'
-                            }`}
-                            aria-hidden="true"
-                          >
-                            {getInitials(participant.name)}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-ink">
-                              {participant.name}
-                            </p>
-                            <p className="text-xs tabular-nums text-muted">
-                              {participant.quantity} {unit} ·{' '}
-                              {formatRupiah(participant.share)}
-                            </p>
-                          </div>
-                        </div>
-                        {participant.approved ? (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-green-200 bg-green-50 px-2 py-0.5 text-[11px] font-semibold text-green-800">
-                            <CheckCircle2 className="size-3" aria-hidden="true" />
-                            Disetujui
-                          </span>
-                        ) : (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                            <Clock3 className="size-3" aria-hidden="true" />
-                            Menunggu
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="flex flex-col gap-1 bg-forest px-5 py-4 text-white sm:flex-row sm:items-end sm:justify-between sm:px-6">
-                  <div>
-                    <p className="text-xs font-semibold text-green-100">
-                      Total group order · {scenario.totalQuantity} {unit} ×{' '}
-                      {formatRupiah(scenario.unitPrice)}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-green-200/90">
-                      {scenario.approvedCount} dari {scenario.participantCount}{' '}
-                      peserta sudah setuju.
-                    </p>
-                  </div>
-                  <p className="text-2xl font-extrabold tracking-tight tabular-nums whitespace-nowrap">
-                    {formatRupiah(scenario.totalAmount)}
-                  </p>
-                </div>
+            <div
+              style={{ '--hero-reveal-delay': '430ms' } as CSSProperties}
+              className="hero-hide-intro hero-reveal mx-auto w-full min-w-0 max-w-xl lg:max-w-none"
+            >
+              <div className="hero-scroll-preview">
+                <HeroWorkflow
+                  active={introStage !== 'running'}
+                  reduced={reduced}
+                />
               </div>
-              <p className="mt-3 text-xs leading-relaxed text-muted">
-                Data simulasi. Pesanan belum dapat difinalisasi sebelum semua
-                peserta menyetujui.
-              </p>
             </div>
           </div>
         </section>

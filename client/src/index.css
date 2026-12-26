@@ -77,34 +77,119 @@
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
   }
 }
 
 /* === Himpun landing motion ============================================== */
 
-@keyframes letter-wave {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  38% {
-    transform: translateY(-0.15em);
-  }
-  68% {
-    transform: translateY(0.03em);
-  }
+html.hero-intro-lock {
+  scrollbar-gutter: stable;
 }
 
-.letter-wave-char {
+html.hero-intro-lock,
+html.hero-intro-lock body {
+  overflow: hidden;
+}
+
+.hero-word {
   display: inline-block;
 }
 
+.hero-emblem-slot {
+  display: inline-flex;
+  width: 0.74em;
+  height: 0.74em;
+  flex: none;
+  margin-inline: 0.06em;
+  vertical-align: -0.04em;
+}
+
+.hero-emblem {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  grid-template-rows: repeat(5, 1fr);
+  gap: 2.5%;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 12%;
+  border-radius: 16%;
+  background-color: var(--color-forest);
+}
+
+.hero-scroll-preview {
+  transform: translate3d(0, calc(var(--hero-scroll, 0) * -22px), 0);
+  will-change: transform;
+}
+
+@keyframes hero-word-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 0.32em, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes hero-support-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .letter-wave-char {
-    animation: letter-wave 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
-    animation-delay: var(--letter-delay, 0ms);
+  [data-hero-stage="running"] .hero-hide-intro {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  [data-hero-stage="revealed"] .hero-word,
+  [data-hero-stage="done"] .hero-word {
+    animation: hero-word-rise 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(80ms + var(--hero-word-index, 0) * 48ms);
+  }
+
+  [data-hero-stage="revealed"] .hero-reveal,
+  [data-hero-stage="done"] .hero-reveal {
+    animation: hero-support-in 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: var(--hero-reveal-delay, 0ms);
+  }
+
+  .hero-emblem {
+    transform: translate3d(0, 0, 0);
+    transition: transform 0.66s cubic-bezier(0.22, 1, 0.36, 1) 60ms;
+    will-change: transform;
+  }
+
+  [data-hero-stage="running"] .hero-emblem {
+    transform: translate3d(
+      var(--hero-emblem-dx, 0px),
+      var(--hero-emblem-dy, 0px),
+      0
+    );
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-scroll-preview {
+    transform: none;
+  }
+
+  .hero-emblem {
+    transition: none;
   }
 }
 
@@ -438,4 +523,517 @@
     animation: auth-pixel-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
     animation-delay: calc(var(--pixel-order, 0) * 80ms + 100ms);
   }
+}
+
+/* === Hero workflow illustration ========================================== */
+
+.hero-workflow {
+  --wf-skin: color-mix(in srgb, var(--color-warning) 22%, var(--color-surface));
+  background:
+    radial-gradient(58% 52% at 50% 36%, var(--color-cloud), transparent 72%),
+    radial-gradient(42% 48% at 8% 86%, var(--color-brand-light), transparent 70%),
+    radial-gradient(36% 42% at 94% 78%, var(--color-cloud), transparent 72%),
+    linear-gradient(180deg, var(--color-surface), var(--color-canvas));
+}
+
+.hero-workflow svg {
+  font-family: var(--font-sans);
+}
+
+.hero-workflow svg text {
+  user-select: none;
+}
+
+.wf-spot {
+  cursor: pointer;
+  outline: none;
+}
+
+.wf-focus-ring {
+  fill: none;
+  stroke: var(--color-brand-accent);
+  stroke-width: 2;
+  stroke-dasharray: 5 5;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.wf-spot[data-active="true"] .wf-focus-ring {
+  opacity: 0.8;
+}
+
+.wf-spot:focus-visible .wf-focus-ring {
+  opacity: 1;
+  stroke-width: 2.6;
+  stroke-dasharray: none;
+}
+
+.wf-shop-art {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wf-spot[data-active="true"] .wf-shop-art {
+  transform: translateY(-3px) scale(1.035);
+}
+
+.wf-wave {
+  transform-box: fill-box;
+  transform-origin: 12% 88%;
+  animation: wf-wave 2.6s ease-in-out infinite;
+}
+
+.wf-bubble {
+  opacity: 0;
+  transform: translateY(8px) scale(0.82);
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  pointer-events: none;
+  transition:
+    opacity 0.24s ease,
+    transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.wf-bubble[data-on="true"] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.wf-flow-halo {
+  fill: none;
+  stroke: var(--color-brand-light);
+  stroke-width: 10;
+  stroke-linecap: round;
+  opacity: 0.35;
+  transition: opacity 0.35s ease;
+}
+
+.wf-flow-path {
+  fill: none;
+  stroke: var(--color-brand-accent);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-dasharray: 0.5 11;
+  opacity: 0.32;
+  animation: wf-dash 2.4s linear infinite;
+  transition:
+    opacity 0.35s ease,
+    stroke-width 0.35s ease;
+}
+
+.hero-workflow[data-flow="true"] .wf-flow-halo {
+  opacity: 0.8;
+}
+
+.hero-workflow[data-flow="true"] .wf-flow-path {
+  opacity: 1;
+  stroke-width: 3.4;
+  animation-duration: 1s;
+}
+
+@keyframes wf-dash {
+  to {
+    stroke-dashoffset: -23;
+  }
+}
+
+.wf-rider {
+  opacity: 0;
+  offset-rotate: 0deg;
+  pointer-events: none;
+}
+
+.hero-workflow[data-flow="true"] .wf-rider {
+  animation: wf-ride var(--wf-duration, 2.3s) cubic-bezier(0.4, 0, 0.2, 1)
+    var(--wf-delay, 0s) both;
+}
+
+@keyframes wf-ride {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  9% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  84% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+.wf-hub-halo {
+  fill: none;
+  stroke: var(--color-brand-accent);
+  stroke-width: 2;
+  opacity: 0;
+  pointer-events: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wf-halo 3.4s ease-out infinite;
+}
+
+.wf-hub-halo--late {
+  animation-delay: 1.7s;
+}
+
+@keyframes wf-halo {
+  0% {
+    opacity: 0.32;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.045);
+  }
+}
+
+.wf-ai-glow {
+  opacity: 0.6;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wf-breathe 2.6s ease-in-out infinite;
+}
+
+.wf-ai-orbit {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wf-spin 10s linear infinite;
+}
+
+.wf-ai-core {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wf-core 2.6s ease-in-out infinite;
+}
+
+@keyframes wf-breathe {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.88);
+  }
+  50% {
+    opacity: 0.8;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes wf-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes wf-core {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.045);
+  }
+}
+
+.wf-count-value {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: wf-count-pop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes wf-count-pop {
+  from {
+    opacity: 0.25;
+    transform: translateY(5px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.wf-check {
+  opacity: 0;
+  transform: scale(0.4);
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    opacity 0.25s ease,
+    transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.wf-check[data-on="true"] {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.wf-target {
+  opacity: 0;
+  transform: translateY(3px) scale(0.94);
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    opacity 0.25s ease,
+    transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.hero-workflow[data-target="true"] .wf-target {
+  opacity: 1;
+  transform: none;
+}
+
+.wf-target-wait {
+  transition: opacity 0.2s ease;
+}
+
+.hero-workflow[data-target="true"] .wf-target-wait {
+  opacity: 0;
+}
+
+.wf-old-line {
+  transform: scaleX(0);
+  transform-box: fill-box;
+  transform-origin: left center;
+  transition: transform 0.32s ease-out;
+}
+
+.hero-workflow[data-dropped="true"] .wf-old-line {
+  transform: scaleX(1);
+}
+
+.wf-old-price {
+  transition: opacity 0.25s ease;
+}
+
+.hero-workflow[data-dropped="true"] .wf-old-price {
+  opacity: 0.6;
+}
+
+.wf-arrow {
+  opacity: 0.35;
+  transition: opacity 0.25s ease 0.1s;
+}
+
+.hero-workflow[data-dropped="true"] .wf-arrow {
+  opacity: 1;
+}
+
+.wf-price-aura {
+  opacity: 0;
+  pointer-events: none;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.hero-workflow[data-dropped="true"] .wf-price-aura {
+  animation: wf-aura 2.4s ease-in-out 0.25s infinite;
+}
+
+@keyframes wf-aura {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 0.75;
+    transform: scale(1.03);
+  }
+}
+
+.wf-new-price {
+  opacity: 0;
+  transform: translateY(5px) scale(0.92);
+  transform-box: fill-box;
+  transform-origin: left center;
+  transition:
+    opacity 0.24s ease 0.18s,
+    transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) 0.18s;
+}
+
+.hero-workflow[data-dropped="true"] .wf-new-price {
+  opacity: 1;
+  transform: none;
+}
+
+.wf-savings {
+  opacity: 0;
+  transform: scale(0.55) rotate(-6deg);
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    opacity 0.2s ease 0.34s,
+    transform 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) 0.34s;
+}
+
+.hero-workflow[data-dropped="true"] .wf-savings {
+  opacity: 1;
+  transform: scale(1) rotate(-2deg);
+}
+
+.wf-spark {
+  opacity: 0;
+  transform: scale(0.4);
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    opacity 0.3s ease 0.45s,
+    transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) 0.45s;
+}
+
+.hero-workflow[data-dropped="true"] .wf-spark {
+  opacity: 1;
+  transform: scale(1);
+  animation: wf-twinkle 2.2s ease-in-out 0.8s infinite;
+}
+
+@keyframes wf-twinkle {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.82) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12) rotate(12deg);
+  }
+}
+
+.wf-truck-wrap {
+  opacity: 0;
+  transform: translateX(30px);
+  pointer-events: none;
+  transition:
+    opacity 0.35s ease,
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hero-workflow[data-shipping="true"] .wf-truck-wrap {
+  opacity: 1;
+  transform: translateX(0);
+  pointer-events: auto;
+}
+
+.wf-wheel {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.wf-courier-wave {
+  transform-box: fill-box;
+  transform-origin: 12% 88%;
+}
+
+.wf-float {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.hero-workflow[data-shipping="true"] .wf-truck {
+  animation: wf-truck-bob 2.6s ease-in-out infinite;
+}
+
+.hero-workflow[data-shipping="true"] .wf-wheel {
+  animation: wf-spin 1.5s linear infinite;
+}
+
+.hero-workflow[data-shipping="true"] .wf-courier-bob {
+  animation: wf-courier-bob 2.8s ease-in-out infinite;
+}
+
+.hero-workflow[data-shipping="true"] .wf-courier-wave {
+  animation: wf-wave 2.2s ease-in-out 0.2s infinite;
+}
+
+.hero-workflow[data-shipping="true"] .wf-float {
+  animation: wf-float 3s ease-in-out infinite;
+}
+
+@keyframes wf-truck-bob {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate(-9px, -2px) rotate(-0.6deg);
+  }
+}
+
+@keyframes wf-courier-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+@keyframes wf-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-4deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(6deg);
+  }
+}
+
+.hero-workflow[data-shipping="true"] .wf-float.wf-float--2 {
+  animation-duration: 3.6s;
+  animation-delay: -0.8s;
+}
+
+.hero-workflow[data-shipping="true"] .wf-float.wf-float--3 {
+  animation-duration: 2.6s;
+  animation-delay: -1.1s;
+}
+
+.hero-workflow[data-shipping="true"] .wf-float.wf-float--4 {
+  animation-duration: 3.3s;
+  animation-delay: -0.4s;
+}
+
+.wf-road {
+  animation: wf-road-dash 1.8s linear infinite;
+  transition: stroke 0.3s ease;
+}
+
+.hero-workflow[data-shipping="true"] .wf-road {
+  stroke: var(--color-brand-accent);
+}
+
+@keyframes wf-road-dash {
+  to {
+    stroke-dashoffset: -32;
+  }
+}
+
+.wf-tooltip {
+  opacity: 0;
+  transform: translate(-50%, -4px) scale(0.97);
+  transition:
+    opacity 0.18s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wf-tooltip[data-open="true"] {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.wf-check,
+.wf-target,
+.wf-shadow {
+  pointer-events: none;
 }
