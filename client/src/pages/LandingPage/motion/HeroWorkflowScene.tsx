@@ -340,7 +340,7 @@ export function HeroWorkflowScene({
 
         <rect className="wf-price-aura" x="295" y="365" width="158" height="35" rx="11" fill="var(--color-pixel-3)" />
         <text className="wf-old-price" x="158" y="392" fontSize="17.5" fontWeight="700" fill="var(--color-muted)">
-          Rp 1.500/pcs
+          Rp 1.000/pcs
         </text>
         <rect className="wf-old-line" x="156" y="383.5" width="119" height="2.2" rx="1.1" fill="var(--color-muted)" />
         <path
@@ -358,7 +358,7 @@ export function HeroWorkflowScene({
         <g className="wf-savings">
           <rect x="452" y="367" width="98" height="27" rx="13.5" fill="var(--color-warning)" />
           <text x="501" y="385" textAnchor="middle" fontSize="13.5" fontWeight="800" fill="var(--color-surface)">
-            Hemat 46%!
+            Hemat 16%!
           </text>
         </g>
       </g>

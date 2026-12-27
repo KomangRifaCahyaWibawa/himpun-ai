@@ -10,7 +10,7 @@ import {
   ShieldCheck,
   type LucideIcon,
 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import { StatusBadge } from '../../../components/shared/StatusBadge'
 import { formatRupiah, getInitials } from '../../../utils/format'
 import { scenario } from '../scenario'
@@ -100,12 +100,13 @@ function StepBody({ stepIndex }: { stepIndex: number }) {
 
   if (stepIndex === 0) {
     return (
-      <div>
+      <div className="deck-stagger">
         <div className="space-y-2.5">
-          {participants.map((participant) => (
+          {participants.map((participant, index) => (
             <div
               key={participant.id}
-              className="flex items-center justify-between gap-3 rounded-xl border border-line bg-canvas/60 px-4 py-3"
+              className="deck-subitem flex items-center justify-between gap-3 rounded-xl border border-line bg-canvas/60 px-4 py-3"
+              style={{ '--i': index } as CSSProperties}
             >
               <div className="flex min-w-0 items-center gap-3">
                 <span
@@ -146,7 +147,7 @@ function StepBody({ stepIndex }: { stepIndex: number }) {
       ['Satuan', product.unit],
     ]
     return (
-      <div>
+      <div className="deck-stagger">
         <div className="flex items-start gap-3 rounded-xl border border-line bg-canvas/60 p-4">
           <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-forest text-white">
             <ScanSearch className="size-5" aria-hidden="true" />
@@ -179,19 +180,20 @@ function StepBody({ stepIndex }: { stepIndex: number }) {
 
   if (stepIndex === 2) {
     return (
-      <div>
+      <div className="deck-stagger">
         <ul className="space-y-2.5">
-          {quotes.map((quote) => {
+          {quotes.map((quote, index) => {
             const isBest = quote.supplierId === bestQuote?.supplierId
             const available = quote.unitPrice !== null && quote.total !== null
             return (
               <li
                 key={quote.supplierId}
-                className={`rounded-xl border px-4 py-3.5 ${
+                className={`deck-subitem rounded-xl border px-4 py-3.5 ${
                   isBest
                     ? 'border-brand-accent/50 bg-brand-light/50'
                     : 'border-line bg-canvas/60'
                 }`}
+                style={{ '--i': index } as CSSProperties}
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
@@ -239,7 +241,7 @@ function StepBody({ stepIndex }: { stepIndex: number }) {
   }
 
   return (
-    <div>
+    <div className="deck-stagger">
       <div className="overflow-hidden rounded-xl border border-line bg-canvas/60">
         <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line px-4 py-3.5">
           <div>
@@ -301,6 +303,24 @@ function StepBody({ stepIndex }: { stepIndex: number }) {
           </span>
         </div>
       </div>
+      <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-dashed border-brand-accent/40 bg-brand-light/30 px-4 py-3">
+        <div>
+          <p className="text-xs font-bold text-brand-dark">Cap finalisasi</p>
+          <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+            Muncul saat semua peserta menyetujui draft.
+          </p>
+        </div>
+        <span
+          className="proc-stamp"
+          role="img"
+          aria-label={`Target finalisasi ${scenario.participantCount} dari ${scenario.participantCount} disetujui`}
+        >
+          <span className="proc-stamp-count">
+            {scenario.participantCount}/{scenario.participantCount}
+          </span>
+          <span className="proc-stamp-label">Disetujui</span>
+        </span>
+      </div>
     </div>
   )
 }
@@ -315,7 +335,23 @@ function WorkspaceHeader({ activeStep }: { activeStep: number }) {
         <div>
           <p className="text-sm font-bold text-ink">Meja kerja pengadaan</p>
           <p className="text-xs text-muted">
-            Langkah {activeStep + 1} dari {STEPS.length}
+            <span className="sr-only">
+              Langkah {activeStep + 1} dari {STEPS.length}
+            </span>
+            <span aria-hidden="true" className="inline-flex items-center gap-1">
+              Langkah
+              <span className="step-slot">
+                <span
+                  className="step-slot-track"
+                  style={{ transform: `translateY(-${activeStep}em)` }}
+                >
+                  {STEPS.map((step) => (
+                    <span key={step.number}>{step.number}</span>
+                  ))}
+                </span>
+              </span>
+              dari {STEPS.length}
+            </span>
           </p>
         </div>
       </div>
@@ -410,10 +446,17 @@ function StaticProcurementSteps() {
 function DesktopProcurementDeck() {
   const [activeStep, setActiveStep] = useState(0)
   const listRef = useRef<HTMLOListElement>(null)
-  useTimelineProgress(listRef, { onActiveStepChange: setActiveStep })
+  const deckRef = useRef<HTMLDivElement>(null)
+  useTimelineProgress(listRef, {
+    onActiveStepChange: setActiveStep,
+    progressRootRef: deckRef,
+  })
 
   return (
-    <div className="grid grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] items-start gap-12 xl:gap-16">
+    <div
+      ref={deckRef}
+      className="proc-deck grid grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] items-start gap-12 xl:gap-16"
+    >
       <ol ref={listRef} aria-label="Empat langkah pengadaan kolektif">
         {STEPS.map((step, index) => {
           const Icon = step.icon
@@ -430,8 +473,8 @@ function DesktopProcurementDeck() {
               <div className="flex items-stretch gap-4 xl:gap-5">
                 <TimelineStepMarker index={index} />
                 <div
-                  className={`min-w-0 flex-1 ${
-                    isLast ? '' : 'min-h-[48vh] pb-16'
+                  className={`min-h-[48vh] min-w-0 flex-1 ${
+                    isLast ? '' : 'pb-16'
                   }`}
                 >
                   <div className="flex items-center gap-3">
@@ -479,6 +522,28 @@ function DesktopProcurementDeck() {
       </ol>
 
       <div className="sticky top-24">
+        <div className="relative">
+          <div
+            aria-hidden="true"
+            className="proc-rail absolute top-3 bottom-3 -left-6 hidden w-1.5 overflow-hidden rounded-full bg-line/80 lg:block"
+          >
+            <span className="proc-rail-fill absolute inset-0 rounded-full bg-gradient-to-b from-brand-accent to-brand" />
+            {STEPS.map((step, index) => (
+              <span
+                key={step.number}
+                className={`proc-rail-dot absolute left-1/2 size-2.5 -translate-x-1/2 rounded-full border ${
+                  index <= activeStep
+                    ? 'border-brand-accent bg-pixel-3'
+                    : 'border-line bg-surface'
+                } ${index === 0 ? 'top-0' : index === STEPS.length - 1 ? 'bottom-0' : ''}`}
+                style={
+                  index > 0 && index < STEPS.length - 1
+                    ? { top: `${(index / (STEPS.length - 1)) * 100}%` }
+                    : undefined
+                }
+              />
+            ))}
+          </div>
         <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_24px_60px_-36px_rgba(15,41,30,0.45)]">
           <WorkspaceHeader activeStep={activeStep} />
           <div className="grid">
@@ -511,6 +576,7 @@ function DesktopProcurementDeck() {
               )
             })}
           </div>
+        </div>
         </div>
       </div>
     </div>

@@ -43,6 +43,13 @@ export function wfSnapshotAt(seconds: number): WfState {
 export const WF_INITIAL_STATE = wfSnapshotAt(0)
 export const WF_STATIC_STATE = wfSnapshotAt(12.5)
 
+export const WF_PHASE_PREVIEW: Record<WfPhase, WfState> = {
+  0: wfSnapshotAt(2.5),
+  1: wfSnapshotAt(5.8),
+  2: wfSnapshotAt(10.2),
+  3: wfSnapshotAt(12.5),
+}
+
 export function wfStateKey(state: WfState): string {
   return [
     state.phase,
@@ -72,7 +79,7 @@ export const WF_SHOPS: readonly WfShop[] = [
     id: 'senja',
     name: 'Kopi Senja',
     cx: 142,
-    bubble: '+100 pcs Gelas',
+    bubble: '+100 pcs',
     dot: 'var(--color-warning)',
     label: 'Kopi Senja, kedai UMKM pemilik 100 pcs gelas. Arahkan untuk detail pesanan.',
     path: 'M 90 190 C 58 226 76 288 140 320',
@@ -82,7 +89,7 @@ export const WF_SHOPS: readonly WfShop[] = [
     id: 'pagi',
     name: 'Kopi Pagi',
     cx: 360,
-    bubble: '+150 pcs Gelas',
+    bubble: '+150 pcs',
     dot: 'var(--color-brand-accent)',
     label: 'Kopi Pagi, kedai UMKM pemilik 150 pcs gelas. Arahkan untuk detail pesanan.',
     path: 'M 360 242 C 334 256 386 258 360 272',
@@ -92,7 +99,7 @@ export const WF_SHOPS: readonly WfShop[] = [
     id: 'kita',
     name: 'Kopi Kita',
     cx: 578,
-    bubble: '+250 pcs Gelas',
+    bubble: '+250 pcs',
     dot: 'var(--color-brand)',
     label: 'Kopi Kita, kedai UMKM pemilik 250 pcs gelas. Arahkan untuk detail pesanan.',
     path: 'M 630 190 C 662 226 644 288 580 320',

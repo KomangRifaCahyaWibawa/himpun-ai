@@ -34,28 +34,70 @@ export function PriceOdometer({
     }
 
     let timer = 0
+    let frame = 0
+    let mode: 'armed' | 'running' | 'done' = 'armed'
     element.setAttribute('data-odometer', 'armed')
+    // Paksa browser membaca state armed sebelum transisi dijalankan.
     void element.offsetWidth
+
+    const finish = () => {
+      if (mode === 'done') return
+      mode = 'done'
+      if (timer) window.clearTimeout(timer)
+      timer = 0
+      element.setAttribute('data-odometer', 'done')
+    }
+
+    const start = () => {
+      if (mode !== 'armed') return
+      mode = 'running'
+      element.setAttribute('data-odometer', 'running')
+      timer = window.setTimeout(finish, 1250)
+    }
+
+    const check = () => {
+      frame = 0
+      if (mode === 'done') return
+      const rect = element.getBoundingClientRect()
+      const viewportHeight =
+        window.innerHeight || document.documentElement.clientHeight || 1
+      // Already scrolled past (fast scroll / anchor jump / reload di bawah):
+      // langsung snap ke angka final, jangan biarkan tersangkut di angka awal.
+      if (rect.bottom <= 0) {
+        finish()
+        return
+      }
+      if (rect.top <= viewportHeight * 0.9) start()
+    }
+
+    check()
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return
-        observer.disconnect()
-        element.setAttribute('data-odometer', 'running')
-        timer = window.setTimeout(() => {
-          element.setAttribute('data-odometer', 'done')
-          timer = 0
-        }, 1300)
+        for (const entry of entries) {
+          if (entry.isIntersecting) start()
+          else if (entry.boundingClientRect.top < 0) finish()
+        }
       },
-      { threshold: 0.25 },
+      { threshold: 0.15 },
     )
     observer.observe(element)
 
+    const schedule = () => {
+      if (mode === 'done' || frame) return
+      frame = requestAnimationFrame(check)
+    }
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+
     return () => {
       observer.disconnect()
-      if (timer) clearTimeout(timer)
+      if (frame) cancelAnimationFrame(frame)
+      if (timer) window.clearTimeout(timer)
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
     }
-  }, [reduced])
+  }, [reduced, value, oldValue])
 
   const targetDigits = Math.round(Math.abs(value)).toString().split('')
   const oldDigits =

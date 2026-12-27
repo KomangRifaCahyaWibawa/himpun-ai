@@ -8,6 +8,7 @@ export const TRIGGER_RATIO = 0.55
 interface TimelineProgressOptions {
   onActiveStepChange?: (step: number) => void
   triggerRatio?: number
+  progressRootRef?: RefObject<HTMLElement | null>
 }
 
 /**
@@ -20,14 +21,17 @@ export function useTimelineProgress<T extends HTMLElement>(
   {
     onActiveStepChange,
     triggerRatio = TRIGGER_RATIO,
+    progressRootRef,
   }: TimelineProgressOptions = {},
 ): void {
   const reduced = useReducedMotion()
   const onActiveStepChangeRef = useRef(onActiveStepChange)
+  const progressRootRefRef = useRef(progressRootRef)
 
   useEffect(() => {
     onActiveStepChangeRef.current = onActiveStepChange
-  }, [onActiveStepChange])
+    progressRootRefRef.current = progressRootRef
+  }, [onActiveStepChange, progressRootRef])
 
   useEffect(() => {
     const container = containerRef.current
@@ -53,6 +57,7 @@ export function useTimelineProgress<T extends HTMLElement>(
         segment.style.setProperty('--line-p', '1')
         setCircleActive(circles[index], true)
       })
+      progressRootRefRef.current?.current?.style.setProperty('--rail-progress', '1')
       return
     }
 
@@ -69,6 +74,8 @@ export function useTimelineProgress<T extends HTMLElement>(
       let activeStep = 0
       let previousComplete = false
       let hasVisibleSegment = false
+      let progressSum = 0
+      let measuredSegments = 0
 
       for (let index = 0; index < segments.length; index += 1) {
         const segment = segments[index]
@@ -76,16 +83,26 @@ export function useTimelineProgress<T extends HTMLElement>(
         if (rect.height <= 0) continue
 
         hasVisibleSegment = true
+        measuredSegments += 1
         const progress = Math.min(
           1,
           Math.max(0, (triggerY - rect.top) / rect.height),
         )
+        progressSum += progress
         segment.style.setProperty('--line-p', progress.toFixed(4))
 
         const circleActive = index === 0 ? progress > 0 : previousComplete
         if (circleActive) activeStep = index
         setCircleActive(circles[index], circleActive)
         previousComplete = progress >= 1
+      }
+
+      const root = progressRootRefRef.current?.current
+      if (root && measuredSegments > 0) {
+        root.style.setProperty(
+          '--rail-progress',
+          (progressSum / measuredSegments).toFixed(4),
+        )
       }
 
       if (hasVisibleSegment) {

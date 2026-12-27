@@ -52,8 +52,7 @@ export function HeroHeadline({ stage, reduced }: HeroHeadlineProps) {
       </span>
       <span className="block text-brand italic">
         <Word index={3}>jangkau</Word>{' '}
-        <span className="whitespace-nowrap">
-          <Word index={4}>harga</Word>{' '}
+        <span className="inline-flex items-baseline whitespace-nowrap">
           <span
             ref={slotRef}
             className="hero-emblem-slot"
@@ -78,6 +77,8 @@ export function HeroHeadline({ stage, reduced }: HeroHeadlineProps) {
               )}
             </span>
           </span>
+          <span className="sr-only">H</span>
+          <Word index={4}>arga</Word>
         </span>{' '}
         <Word index={5}>grosir.</Word>
       </span>

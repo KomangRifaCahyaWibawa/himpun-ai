@@ -1,18 +1,13 @@
 import {
   ArrowDown,
   ArrowRight,
-  Bot,
   Check,
   CheckCircle2,
-  CircleDollarSign,
-  Clock3,
-  Handshake,
-  ReceiptText,
-  type LucideIcon,
 } from 'lucide-react'
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -21,17 +16,33 @@ import {
 import { Link } from 'react-router'
 import { Brand } from '../../components/shared/Brand'
 import { useApp } from '../../store/AppContext'
-import { formatRupiah } from '../../utils/format'
 import { MobileNavSheet } from './MobileNavSheet'
+import { AgentToolTerminal } from './motion/AgentToolTerminal'
+import { AiNetworkOpening } from './motion/AiNetworkOpening'
+import { BenefitsShowcase } from './motion/BenefitsShowcase'
+import { FooterSilhouette } from './motion/FooterSilhouette'
+import { ScrollTrigger } from './motion/gsap'
+import { HeroFrame } from './motion/HeroFrame'
 import { HeroHeadline } from './motion/HeroHeadline'
-import { HeroWorkflow } from './motion/HeroWorkflow'
 import { HeroPixelCurtain } from './motion/HeroPixelCurtain'
+import { HeroTilt } from './motion/HeroTilt'
+import { HeroWorkflow } from './motion/HeroWorkflow'
+import {
+  destroyLandingScroll,
+  initLandingScroll,
+  scrollToPageTop,
+  scrollToSection,
+  setLandingScrollLocked,
+} from './motion/landingScroll'
+import { MagneticLink } from './motion/MagneticLink'
 import { PixelDivider } from './motion/PixelDivider'
 import { PixelSweepHeading } from './motion/PixelSweepHeading'
 import { PriceOdometer } from './motion/PriceOdometer'
+import { ProblemWidgets } from './motion/ProblemWidgets'
 import { ProcurementStory } from './motion/ProcurementStory'
 import { ScrollScrubText } from './motion/ScrollScrubText'
 import { SpecScrollStrip } from './motion/SpecScrollStrip'
+import { useCtaMotion } from './motion/useCtaMotion'
 import { useHeroIntro } from './motion/useHeroIntro'
 import { useReducedMotion } from './motion/useReducedMotion'
 import { useScrollProgress } from './motion/useScrollProgress'
@@ -60,57 +71,6 @@ const trustPoints = [
   'Harga dari data supplier',
   'Persetujuan semua peserta',
   'Rincian biaya terbuka',
-]
-
-const benefits: Array<{ icon: LucideIcon; title: string; description: string }> = [
-  {
-    icon: CircleDollarSign,
-    title: 'Harga dari data supplier, bukan karangan AI',
-    description:
-      'AI Agent membaca tier harga yang tercatat. Jika jumlah belum masuk tier mana pun, Agent menampilkan alternatif dan tidak memaksakan draft.',
-  },
-  {
-    icon: Handshake,
-    title: 'Persetujuan manusia tetap wajib',
-    description:
-      'Draft tidak dapat difinalisasi sebelum semua peserta menyetujui. Penolakan wajib disertai alasan dan menghentikan pesanan.',
-  },
-  {
-    icon: ReceiptText,
-    title: 'Rincian biaya yang bisa diverifikasi',
-    description:
-      'Setiap UMKM membayar sesuai jumlah kebutuhannya dengan harga unit yang sama. Total dan pembagian biaya ditampilkan terbuka.',
-  },
-]
-
-const agentSteps = [
-  {
-    tool: 'get_business_needs',
-    label: 'Mengambil kebutuhan UMKM',
-    summary: `3 kebutuhan aktif dari ${scenario.participantCount} UMKM untuk ${scenario.product.name}.`,
-  },
-  {
-    tool: 'find_matching_products',
-    label: 'Mencocokkan produk & spesifikasi',
-    summary: `${scenario.participantCount} kebutuhan cocok: ${scenario.product.size}, ${scenario.product.material}, satuan ${scenario.product.unit}.`,
-  },
-  {
-    tool: 'calculate_group_order',
-    label: 'Menghitung kebutuhan kolektif',
-    summary: `Total ${scenario.totalQuantity} ${scenario.product.unit}: ${scenario.participants
-      .map((item) => `${item.name} ${item.quantity}`)
-      .join(', ')}.`,
-  },
-  {
-    tool: 'compare_supplier_prices',
-    label: 'Membandingkan harga supplier',
-    summary: `${scenario.bestQuote?.supplierName ?? 'Supplier terpilih'} terendah: ${formatRupiah(scenario.unitPrice)}/${scenario.product.unit} untuk tier ${scenario.bestQuote?.minQuantity ?? 400}–${scenario.bestQuote?.maxQuantity ?? 599} ${scenario.product.unit}.`,
-  },
-  {
-    tool: 'create_order_draft',
-    label: 'Membuat draft group order',
-    summary: `Draft ${scenario.draftNumber} dibuat: ${scenario.totalQuantity} × ${formatRupiah(scenario.unitPrice)} = ${formatRupiah(scenario.totalAmount)}. Menunggu persetujuan ${scenario.participantCount} UMKM.`,
-  },
 ]
 
 function Eyebrow({
@@ -143,11 +103,16 @@ export default function LandingPage() {
   const reduced = useReducedMotion()
   const introStage = useHeroIntro(reduced)
   const heroSectionRef = useRef<HTMLElement>(null)
+  const headerRef = useRef<HTMLElement>(null)
+  const navProgressRef = useRef<HTMLSpanElement>(null)
+  const ctaSectionRef = useRef<HTMLElement>(null)
+  const [navState, setNavState] = useState({ scrolled: false, dark: false })
   useScrollProgress(heroSectionRef, {
     start: 0,
     end: -0.1,
     property: '--hero-scroll',
   })
+  useCtaMotion(ctaSectionRef, reduced)
   const product = scenario.product
   const unit = product.unit
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
@@ -158,9 +123,85 @@ export default function LandingPage() {
     () => setMobileNavOpen((current) => !current),
     [],
   )
-  const scrollToTop = () => {
-    window.scrollTo({ top: 0, left: 0, behavior: reduced ? 'auto' : 'smooth' })
-  }
+  const scrollToTop = useCallback(
+    () => scrollToPageTop(!reduced),
+    [reduced],
+  )
+
+  // Lenis hanya hidup selama Landing Page ter-mount.
+  useLayoutEffect(() => {
+    if (reduced) return
+    initLandingScroll()
+    return () => destroyLandingScroll()
+  }, [reduced])
+
+  // Kunci scroll selama kurtain intro hero berjalan.
+  useLayoutEffect(() => {
+    setLandingScrollLocked(!reduced && introStage !== 'done')
+  }, [introStage, reduced])
+
+  // Segarkan posisi ScrollTrigger setelah intro selesai / font siap.
+  useLayoutEffect(() => {
+    if (introStage !== 'done') return
+    let active = true
+    const refresh = () => {
+      if (active) ScrollTrigger.refresh()
+    }
+    const frame = requestAnimationFrame(refresh)
+    document.fonts?.ready.then(refresh).catch(() => {})
+    return () => {
+      active = false
+      cancelAnimationFrame(frame)
+    }
+  }, [introStage])
+
+  // Status navbar adaptif + progress bar scroll.
+  useEffect(() => {
+    const header = headerRef.current
+    const bar = navProgressRef.current
+    if (!header) return
+    let frame = 0
+    let lastScrolled = false
+    let lastDark = false
+
+    const update = () => {
+      frame = 0
+      const doc = document.documentElement
+      const scrolledY = window.scrollY || doc.scrollTop || 0
+      const scrolled = scrolledY > 24
+      let dark = false
+      const darkSection = document.getElementById('ai-agent')
+      if (darkSection) {
+        const rect = darkSection.getBoundingClientRect()
+        const probeY = 44
+        dark = rect.top <= probeY && rect.bottom >= probeY
+      }
+      if (scrolled !== lastScrolled || dark !== lastDark) {
+        lastScrolled = scrolled
+        lastDark = dark
+        setNavState({ scrolled, dark })
+      }
+      if (bar) {
+        const max = Math.max(1, doc.scrollHeight - window.innerHeight)
+        const progress = Math.min(1, Math.max(0, scrolledY / max))
+        bar.style.transform = `scaleX(${progress.toFixed(4)})`
+      }
+    }
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+
+    update()
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    window.addEventListener('load', schedule)
+    return () => {
+      if (frame) cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+      window.removeEventListener('load', schedule)
+    }
+  }, [])
 
   useEffect(() => {
     if (wasMobileNavOpenRef.current && !mobileNavOpen) {
@@ -171,20 +212,18 @@ export default function LandingPage() {
 
   const navigateToSection = useCallback(
     (href: string) => {
+      const delay = mobileNavOpen ? (reduced ? 0 : 80) : 0
       setMobileNavOpen(false)
-      const target = document.querySelector<HTMLElement>(href)
-      if (!target) return
       window.setTimeout(
         () => {
-          target.scrollIntoView({
-            behavior: reduced ? 'auto' : 'smooth',
-            block: 'start',
-          })
+          if (scrollToSection(href)) {
+            window.history.replaceState(null, '', href)
+          }
         },
-        reduced ? 0 : 70,
+        delay,
       )
     },
-    [reduced],
+    [mobileNavOpen, reduced],
   )
 
   return (
@@ -196,13 +235,21 @@ export default function LandingPage() {
 
       {/* Floating Pill Navbar */}
       <header
+        ref={headerRef}
+        data-scrolled={navState.scrolled ? 'true' : 'false'}
+        data-dark={navState.dark ? 'true' : 'false'}
         style={{ '--hero-reveal-delay': '560ms' } as CSSProperties}
-        className={`hero-hide-intro hero-reveal fixed inset-x-0 top-3 px-3 sm:top-4 sm:px-6 ${
+        className={`landing-nav hero-hide-intro hero-reveal fixed inset-x-0 top-3 px-3 sm:top-4 sm:px-6 ${
           mobileNavOpen ? 'z-50' : 'z-40'
         }`}
       >
-        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 rounded-full border border-line/80 bg-surface/90 px-2.5 shadow-[0_10px_30px_-18px_rgba(15,41,30,0.35)] backdrop-blur-md sm:h-16 sm:gap-3 sm:px-4">
-          <Brand to="/" onClick={scrollToTop} />
+        <div className="nav-pill relative mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 rounded-full border border-line/80 bg-surface/90 px-2.5 shadow-[0_10px_30px_-18px_rgba(15,41,30,0.35)] backdrop-blur-md sm:h-16 sm:gap-3 sm:px-4">
+          <Brand
+            to="/"
+            onClick={scrollToTop}
+            inverted={navState.dark}
+            className="nav-brand"
+          />
 
           <nav
             aria-label="Navigasi halaman"
@@ -212,7 +259,11 @@ export default function LandingPage() {
               <a
                 key={link.href}
                 href={link.href}
-                className="inline-flex min-h-11 items-center rounded-full px-3.5 text-sm font-medium text-muted transition-colors hover:bg-cloud hover:text-brand-dark"
+                onClick={(event) => {
+                  event.preventDefault()
+                  navigateToSection(link.href)
+                }}
+                className="nav-link inline-flex min-h-11 items-center rounded-full px-3.5 text-sm font-medium text-muted transition-colors hover:bg-cloud hover:text-brand-dark"
               >
                 {link.label}
               </a>
@@ -223,7 +274,7 @@ export default function LandingPage() {
             {profile ? (
               <Link
                 to="/app/dashboard"
-                className={primaryCtaClassName}
+                className={`nav-cta ${primaryCtaClassName}`}
                 aria-label={
                   currentBusiness
                     ? `Buka Dashboard ${currentBusiness.name}`
@@ -237,11 +288,11 @@ export default function LandingPage() {
               <>
                 <Link
                   to="/login"
-                  className={`${ghostNavLinkClassName} max-lg:hidden`}
+                  className={`nav-ghost ${ghostNavLinkClassName} max-lg:hidden`}
                 >
                   Masuk
                 </Link>
-                <Link to="/register" className={primaryCtaClassName}>
+                <Link to="/register" className={`nav-cta ${primaryCtaClassName}`}>
                   <span className="sm:hidden">Daftar</span>
                   <span className="hidden sm:inline">Daftar UMKM</span>
                 </Link>
@@ -256,7 +307,7 @@ export default function LandingPage() {
               }
               aria-expanded={mobileNavOpen}
               aria-controls="mobile-nav-sheet"
-              className={`inline-flex size-11 shrink-0 items-center justify-center rounded-full border transition-colors duration-200 motion-reduce:transition-none lg:hidden ${
+              className={`nav-toggle inline-flex size-11 shrink-0 items-center justify-center rounded-full border transition-colors duration-200 motion-reduce:transition-none lg:hidden ${
                 mobileNavOpen
                   ? 'border-brand/30 bg-brand-light text-brand-dark'
                   : 'border-line bg-surface text-brand hover:bg-cloud'
@@ -297,6 +348,9 @@ export default function LandingPage() {
               </span>
             </button>
           </div>
+          <span aria-hidden="true" className="nav-progress">
+            <span ref={navProgressRef} className="nav-progress-fill" />
+          </span>
         </div>
       </header>
 
@@ -314,6 +368,7 @@ export default function LandingPage() {
           ref={heroSectionRef}
           className="relative isolate overflow-hidden border-b border-line bg-canvas"
         >
+          <HeroFrame reduced={reduced} />
           <div className="relative z-10 mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-4 pt-28 pb-16 sm:px-6 sm:pt-32 lg:grid-cols-[minmax(0,1.04fr)_minmax(0,0.96fr)] lg:gap-12 lg:px-8 lg:pt-36 lg:pb-24">
             <div className="hero-hide-intro min-w-0">
               <div className="hero-reveal">
@@ -345,7 +400,14 @@ export default function LandingPage() {
                     <ArrowRight className="size-4" aria-hidden="true" />
                   </Link>
                 )}
-                <a href="#cara-kerja" className={secondaryCtaClassName}>
+                <a
+                  href="#cara-kerja"
+                  className={secondaryCtaClassName}
+                  onClick={(event) => {
+                    event.preventDefault()
+                    navigateToSection('#cara-kerja')
+                  }}
+                >
                   Lihat cara kerja
                   <ArrowDown className="size-4" aria-hidden="true" />
                 </a>
@@ -387,10 +449,12 @@ export default function LandingPage() {
               className="hero-hide-intro hero-reveal mx-auto w-full min-w-0 max-w-xl lg:max-w-none"
             >
               <div className="hero-scroll-preview">
-                <HeroWorkflow
-                  active={introStage !== 'running'}
-                  reduced={reduced}
-                />
+                <HeroTilt reduced={reduced}>
+                  <HeroWorkflow
+                    active={introStage !== 'running'}
+                    reduced={reduced}
+                  />
+                </HeroTilt>
               </div>
             </div>
           </div>
@@ -543,6 +607,7 @@ export default function LandingPage() {
                 {unit} Rp900/{unit}, 400–599 {unit} Rp800/{unit}. Harga diambil
                 dari data supplier simulasi, bukan dikarang AI.
               </p>
+              <ProblemWidgets />
             </div>
           </div>
         </section>
@@ -571,55 +636,7 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Keunggulan */}
-        <section
-          id="keunggulan"
-          aria-labelledby="keunggulan-heading"
-          className="scroll-mt-28 border-b border-line bg-surface"
-        >
-          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:grid lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-16 lg:px-8 lg:py-24">
-            <div className="min-w-0">
-              <Eyebrow>Keunggulan</Eyebrow>
-              <PixelSweepHeading
-                id="keunggulan-heading"
-                className="mt-4 font-serif text-4xl leading-[1.05] tracking-[-0.01em] text-ink sm:text-5xl"
-              >
-                Harga grosir tanpa kehilangan kendali.
-              </PixelSweepHeading>
-              <p className="mt-5 text-base leading-relaxed text-muted">
-                Tiga prinsip yang membedakan Himpun dari grup chat pengadaan atau
-                chatbot biasa.
-              </p>
-            </div>
-
-            <ul className="mt-10 divide-y divide-line border-t border-line lg:mt-0">
-              {benefits.map((benefit, index) => {
-                const Icon = benefit.icon
-                return (
-                  <li
-                    key={benefit.title}
-                    className="grid grid-cols-[auto_minmax(0,1fr)] gap-4 py-6 sm:gap-5"
-                  >
-                    <span className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-brand-light bg-cloud text-brand-dark">
-                      <Icon className="size-5" aria-hidden="true" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-bold tracking-[0.16em] text-muted uppercase">
-                        0{index + 1}
-                      </p>
-                      <h3 className="mt-1 text-lg font-bold text-ink">
-                        {benefit.title}
-                      </h3>
-                      <p className="mt-2 text-sm leading-relaxed text-muted sm:text-base">
-                        {benefit.description}
-                      </p>
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-        </section>
+        <BenefitsShowcase />
 
         <PixelDivider />
 
@@ -629,7 +646,8 @@ export default function LandingPage() {
           aria-labelledby="ai-agent-heading"
           className="relative scroll-mt-28 overflow-hidden bg-forest text-white"
         >
-          <div className="mx-auto grid max-w-6xl gap-12 px-4 py-16 sm:px-6 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-center lg:gap-16 lg:px-8 lg:py-24">
+          <AiNetworkOpening reduced={reduced} />
+          <div className="relative z-10 mx-auto grid max-w-6xl gap-12 px-4 pt-9 pb-16 sm:px-6 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:items-center lg:gap-16 lg:px-8 lg:pt-12 lg:pb-24">
             <div className="min-w-0">
               <Eyebrow onDark>AI Procurement Agent</Eyebrow>
               <PixelSweepHeading
@@ -679,69 +697,7 @@ export default function LandingPage() {
             </div>
 
             <div className="min-w-0">
-              <div className="overflow-hidden rounded-2xl border border-white/10 bg-surface text-ink shadow-[0_32px_70px_-36px_rgba(0,0,0,0.65)]">
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-4">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-light text-brand-dark">
-                      <Bot className="size-5" aria-hidden="true" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-ink">
-                        Jejak tool calling
-                      </p>
-                      <p className="mt-0.5 text-xs text-muted">
-                        {scenario.product.name} · {scenario.totalQuantity} {unit}
-                      </p>
-                    </div>
-                  </div>
-                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] leading-none font-semibold whitespace-nowrap text-amber-800">
-                    <Clock3 className="size-3.5" aria-hidden="true" />
-                    Menunggu persetujuan
-                  </span>
-                </div>
-
-                <ol className="divide-y divide-line">
-                  {agentSteps.map((step, index) => (
-                    <li key={step.tool} className="flex gap-3 px-5 py-3.5">
-                      <span
-                        className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md bg-brand-light text-[11px] font-extrabold text-brand-dark"
-                        aria-hidden="true"
-                      >
-                        {index + 1}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <p className="text-sm font-semibold text-ink">
-                            {step.label}
-                          </p>
-                          <code className="rounded bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-muted">
-                            {step.tool}
-                          </code>
-                        </div>
-                        <p className="mt-1 text-sm leading-relaxed text-muted">
-                          {step.summary}
-                        </p>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-
-                <div className="flex flex-col gap-1 border-t border-line bg-canvas px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="text-xs text-muted">
-                      Total draft · {scenario.totalQuantity} {unit} ×{' '}
-                      {formatRupiah(scenario.unitPrice)}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-muted">
-                      Belum dapat difinalisasi sebelum {scenario.participantCount}
-                      /{scenario.participantCount} peserta setuju.
-                    </p>
-                  </div>
-                  <p className="text-lg font-extrabold tracking-tight tabular-nums whitespace-nowrap text-ink">
-                    {formatRupiah(scenario.totalAmount)}
-                  </p>
-                </div>
-              </div>
+              <AgentToolTerminal reduced={reduced} />
               <p className="mt-3 text-xs leading-relaxed text-green-200/80">
                 Data supplier, harga, dan status di atas adalah simulasi.
               </p>
@@ -751,15 +707,18 @@ export default function LandingPage() {
 
         {/* Final CTA */}
         <section
+          ref={ctaSectionRef}
           aria-labelledby="cta-heading"
-          className="border-b border-line bg-canvas"
+          className="relative overflow-hidden border-b border-line bg-canvas"
         >
           <div className="mx-auto grid max-w-6xl gap-8 px-4 py-16 sm:px-6 sm:py-24 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-end lg:gap-16 lg:px-8">
             <div className="min-w-0">
-              <Eyebrow>Mulai sekarang</Eyebrow>
+              <div className="cta-reveal-item">
+                <Eyebrow>Mulai sekarang</Eyebrow>
+              </div>
               <h2
                 id="cta-heading"
-                className="mt-4 font-serif text-4xl leading-[1.02] tracking-[-0.01em] text-ink sm:text-5xl lg:text-6xl"
+                className="cta-heading mt-4 font-serif text-4xl leading-[1.02] tracking-[-0.01em] text-ink sm:text-5xl lg:text-6xl"
               >
                 Satu kebutuhan kecil.
                 <span className="block text-brand italic">
@@ -768,31 +727,31 @@ export default function LandingPage() {
               </h2>
             </div>
             <div className="min-w-0">
-              <p className="text-base leading-relaxed text-muted sm:text-lg">
+              <p className="cta-reveal-item text-base leading-relaxed text-muted sm:text-lg">
                 Mulai dari satu kebutuhan produk. Himpun akan mencocokkannya
                 dengan kebutuhan UMKM lain yang spesifikasinya sama dan
                 menunjukkan harga grosir dari data supplier—sebelum Anda
                 memutuskan.
               </p>
-              <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+              <div className="cta-reveal-item mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
                 {profile ? (
-                  <Link to="/app/dashboard" className={primaryCtaClassName}>
+                  <MagneticLink to="/app/dashboard" className={primaryCtaClassName}>
                     Buka Dashboard
                     <ArrowRight className="size-4" aria-hidden="true" />
-                  </Link>
+                  </MagneticLink>
                 ) : (
                   <>
-                    <Link to="/register" className={primaryCtaClassName}>
+                    <MagneticLink to="/register" className={primaryCtaClassName}>
                       Daftar UMKM
                       <ArrowRight className="size-4" aria-hidden="true" />
-                    </Link>
+                    </MagneticLink>
                     <Link to="/login" className={secondaryCtaClassName}>
                       Masuk
                     </Link>
                   </>
                 )}
               </div>
-              <p className="mt-4 text-xs leading-relaxed text-muted">
+              <p className="cta-reveal-item mt-4 text-xs leading-relaxed text-muted">
                 Akun dan data usaha Anda tersimpan di database Supabase.
                 Ilustrasi alur AI Agent di halaman ini adalah simulasi.
               </p>
@@ -801,8 +760,9 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="bg-surface">
-        <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
+      <footer className="landing-footer relative overflow-hidden bg-surface">
+        <FooterSilhouette reduced={reduced} />
+        <div className="relative z-10 mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-10 md:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,0.8fr)]">
             <div>
               <Brand to="/" onClick={scrollToTop} />
@@ -822,6 +782,10 @@ export default function LandingPage() {
                   <li key={link.href}>
                     <a
                       href={link.href}
+                      onClick={(event) => {
+                        event.preventDefault()
+                        navigateToSection(link.href)
+                      }}
                       className="text-muted transition-colors hover:text-brand-dark"
                     >
                       {link.label}
