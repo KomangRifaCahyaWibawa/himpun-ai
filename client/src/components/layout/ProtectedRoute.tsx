@@ -1,6 +1,7 @@
 import { CircleAlert, LoaderCircle, RefreshCw } from 'lucide-react'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { useApp } from '../../store/AppContext'
+import { isPageTransitioning } from '../../transitions/pageTransition'
 import { withReturnTo } from '../../utils/returnTo'
 import { Brand } from '../shared/Brand'
 import { Button } from '../ui/Button'
@@ -54,7 +55,7 @@ export default function ProtectedRoute() {
     )
   }
 
-  if (authStatus === 'anonymous') {
+  if (authStatus === 'anonymous' && !isPageTransitioning()) {
     return (
       <Navigate
         to={withReturnTo(
@@ -66,7 +67,7 @@ export default function ProtectedRoute() {
     )
   }
 
-  if (authStatus === 'incomplete') {
+  if (authStatus === 'incomplete' && !isPageTransitioning()) {
     return (
       <Navigate
         to={withReturnTo(

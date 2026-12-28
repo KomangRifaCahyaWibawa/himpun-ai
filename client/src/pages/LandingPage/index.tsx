@@ -57,6 +57,10 @@ const sectionLinks = [
 
 const primaryCtaClassName =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark active:bg-forest'
+// Tombol CTA navbar: ramping di mobile (h-8) agar ada ruang bernapas di dalam
+// pill, lalu kembali ke ukuran penuh mulai breakpoint md ke atas.
+const navCtaClassName =
+  'nav-cta inline-flex h-8 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-brand px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-brand-dark active:bg-forest md:h-11 md:min-h-11 md:px-5 md:py-2.5 md:text-sm md:font-semibold'
 const secondaryCtaClassName =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line bg-surface px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-brand-accent/40 hover:bg-cloud active:bg-brand-light'
 const ghostNavLinkClassName =
@@ -270,11 +274,11 @@ export default function LandingPage() {
             ))}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {profile ? (
               <Link
                 to="/app/dashboard"
-                className={`nav-cta ${primaryCtaClassName}`}
+                className={navCtaClassName}
                 aria-label={
                   currentBusiness
                     ? `Buka Dashboard ${currentBusiness.name}`
@@ -292,7 +296,7 @@ export default function LandingPage() {
                 >
                   Masuk
                 </Link>
-                <Link to="/register" className={`nav-cta ${primaryCtaClassName}`}>
+                <Link to="/register" className={navCtaClassName}>
                   <span className="sm:hidden">Daftar</span>
                   <span className="hidden sm:inline">Daftar UMKM</span>
                 </Link>
@@ -307,7 +311,7 @@ export default function LandingPage() {
               }
               aria-expanded={mobileNavOpen}
               aria-controls="mobile-nav-sheet"
-              className={`nav-toggle inline-flex size-11 shrink-0 items-center justify-center rounded-full border transition-colors duration-200 motion-reduce:transition-none lg:hidden ${
+              className={`nav-toggle inline-flex size-8 shrink-0 items-center justify-center rounded-full border transition-colors duration-200 motion-reduce:transition-none md:size-11 lg:hidden ${
                 mobileNavOpen
                   ? 'border-brand/30 bg-brand-light text-brand-dark'
                   : 'border-line bg-surface text-brand hover:bg-cloud'

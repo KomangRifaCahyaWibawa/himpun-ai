@@ -5,14 +5,37 @@ export type HeroIntroStage = 'running' | 'revealed' | 'done'
 export const HERO_REVEAL_MS = 2600
 export const HERO_INTRO_MS = 3600
 
+// Intro piksel hanya diputar sekali per sesi browser; navigasi ulang ke
+// Landing Page dari halaman lain langsung menampilkan hero tanpa scroll-lock.
+const INTRO_STORAGE_KEY = 'himpun:hero-intro-played'
+
+function hasIntroPlayed(): boolean {
+  try {
+    return window.sessionStorage.getItem(INTRO_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function markIntroPlayed(): void {
+  try {
+    window.sessionStorage.setItem(INTRO_STORAGE_KEY, '1')
+  } catch {
+    // Penyimpanan tidak tersedia (private mode dsb.) — intro tetap diputar.
+  }
+}
+
 export function useHeroIntro(reduced: boolean): HeroIntroStage {
-  const [stage, setStage] = useState<HeroIntroStage>(
-    reduced ? 'done' : 'running',
+  const [stage, setStage] = useState<HeroIntroStage>(() =>
+    reduced || hasIntroPlayed() ? 'done' : 'running',
   )
 
   useEffect(() => {
     if (reduced) return
     if (stage === 'running') {
+      // Tandai sejak awal agar user yang berpindah halaman di tengah intro
+      // tidak mendapatkan intro (dan scroll-lock) sekali lagi di sesi ini.
+      markIntroPlayed()
       const timer = window.setTimeout(() => setStage('revealed'), HERO_REVEAL_MS)
       return () => window.clearTimeout(timer)
     }

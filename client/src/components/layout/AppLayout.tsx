@@ -13,9 +13,10 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { NavLink, Outlet, useLocation } from 'react-router'
 import { getErrorMessage } from '../../services/api'
 import { useApp } from '../../store/AppContext'
+import { navigateWithTransition } from '../../transitions/pageTransition'
 import { getInitials } from '../../utils/format'
 import { Brand } from '../shared/Brand'
 
@@ -44,7 +45,6 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
     pendingInvitationCount,
     logout,
   } = useApp()
-  const navigate = useNavigate()
   const [loggingOut, setLoggingOut] = useState(false)
   const [logoutError, setLogoutError] = useState<string | null>(null)
 
@@ -55,7 +55,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
     try {
       await logout()
       onNavigate?.()
-      navigate('/login', { replace: true })
+      navigateWithTransition('/login', { replace: true })
     } catch (error) {
       setLogoutError(
         getErrorMessage(error, 'Gagal keluar. Silakan coba lagi.'),

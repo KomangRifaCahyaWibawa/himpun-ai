@@ -1812,6 +1812,46 @@ html.hero-intro-lock body {
   will-change: transform, opacity;
 }
 
+/* === Transisi halaman global ============================================= */
+
+.pt-root {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  overflow: hidden;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.pt-curtain {
+  position: absolute;
+  inset: 0;
+  background: var(--color-forest);
+  will-change: transform;
+}
+
+/* Barisan blok piksel emerald pada tepi sapuan tirai — identitas Himpun. */
+.pt-curtain::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -8px;
+  left: 0;
+  height: 8px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--color-brand-accent) 0 12px,
+    transparent 12px 22px
+  );
+  opacity: 0.85;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-root {
+    display: none;
+  }
+}
+
 /* === Tugas 2: reduced motion ============================================ */
 
 @media (prefers-reduced-motion: reduce) {

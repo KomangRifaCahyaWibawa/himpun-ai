@@ -15,6 +15,10 @@ import { TextField } from '../../components/ui/FormFields'
 import { DEMO_PASSWORD, demoAccounts } from '../../data/demoAccounts'
 import { getAuthErrorMessage } from '../../services/auth'
 import { useApp } from '../../store/AppContext'
+import {
+  isPageTransitioning,
+  navigateWithTransition,
+} from '../../transitions/pageTransition'
 import { sanitizeReturnTo, withReturnTo } from '../../utils/returnTo'
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -79,11 +83,11 @@ export default function LoginPage() {
     )
   }
 
-  if (authStatus === 'authenticated') {
+  if (authStatus === 'authenticated' && !isPageTransitioning()) {
     return <Navigate to={returnTo ?? '/app/dashboard'} replace />
   }
 
-  if (authStatus === 'incomplete') {
+  if (authStatus === 'incomplete' && !isPageTransitioning()) {
     return (
       <Navigate to={withReturnTo('/register?complete=1', returnTo)} replace />
     )
@@ -105,6 +109,17 @@ export default function LoginPage() {
     return nextErrors
   }
 
+  // Redirect programatik memakai transisi; <Navigate> di atas hanya
+  // menjadi pengaman bila transisi tidak sempat berjalan.
+  function redirectAfterLogin(outcome: 'authenticated' | 'incomplete') {
+    navigateWithTransition(
+      outcome === 'authenticated'
+        ? (returnTo ?? '/app/dashboard')
+        : withReturnTo('/register?complete=1', returnTo),
+      { replace: true },
+    )
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (isPending) return
@@ -115,7 +130,7 @@ export default function LoginPage() {
 
     setPendingAction('form')
     try {
-      await login(email.trim(), password)
+      redirectAfterLogin(await login(email.trim(), password))
     } catch (error) {
       setFormError(getAuthErrorMessage(error))
     } finally {
@@ -129,7 +144,7 @@ export default function LoginPage() {
     setFormError(null)
     setPendingAction(`demo:${demoEmail}`)
     try {
-      await login(demoEmail, DEMO_PASSWORD)
+      redirectAfterLogin(await login(demoEmail, DEMO_PASSWORD))
     } catch (error) {
       setFormError(getAuthErrorMessage(error))
     } finally {

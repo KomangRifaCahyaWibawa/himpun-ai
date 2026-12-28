@@ -6,7 +6,7 @@ import {
   UserPlus,
 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
+import { Link, Navigate, useSearchParams } from 'react-router'
 import { AuthLayout } from '../../components/layout/AuthLayout'
 import { Brand } from '../../components/shared/Brand'
 import { Button } from '../../components/ui/Button'
@@ -14,6 +14,10 @@ import { SelectField, TextField } from '../../components/ui/FormFields'
 import { ApiError, getErrorMessage } from '../../services/api'
 import { AuthFlowError, getAuthErrorMessage } from '../../services/auth'
 import { useApp } from '../../store/AppContext'
+import {
+  isPageTransitioning,
+  navigateWithTransition,
+} from '../../transitions/pageTransition'
 import { sanitizeReturnTo, withReturnTo } from '../../utils/returnTo'
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -46,7 +50,6 @@ export default function RegisterPage() {
     user,
     retryAuth,
   } = useApp()
-  const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const returnTo = sanitizeReturnTo(searchParams.get('returnTo'))
   const [ownerName, setOwnerName] = useState('')
@@ -106,7 +109,7 @@ export default function RegisterPage() {
     )
   }
 
-  if (authStatus === 'authenticated') {
+  if (authStatus === 'authenticated' && !isPageTransitioning()) {
     return <Navigate to={returnTo ?? '/app/dashboard'} replace />
   }
 
@@ -183,6 +186,7 @@ export default function RegisterPage() {
           businessName: businessName.trim(),
           businessType,
         })
+        navigateWithTransition(returnTo ?? '/app/dashboard', { replace: true })
       } catch (error) {
         setFormError(
           getErrorMessage(
@@ -209,6 +213,7 @@ export default function RegisterPage() {
         email: email.trim(),
         password,
       })
+      navigateWithTransition(returnTo ?? '/app/dashboard', { replace: true })
     } catch (error) {
       if (
         error instanceof AuthFlowError &&
@@ -234,7 +239,7 @@ export default function RegisterPage() {
     setFormError(null)
     try {
       await logout()
-      navigate(withReturnTo('/login', returnTo), { replace: true })
+      navigateWithTransition(withReturnTo('/login', returnTo), { replace: true })
     } catch (error) {
       setFormError(getErrorMessage(error, 'Gagal keluar. Silakan coba lagi.'))
       setLoggingOut(false)

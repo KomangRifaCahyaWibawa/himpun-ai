@@ -46,7 +46,7 @@ interface AppContextValue {
   currentBusiness: Business | null
   pendingApprovalCount: number
   pendingInvitationCount: number
-  login: (email: string, password: string) => Promise<void>
+  login: (email: string, password: string) => Promise<'authenticated' | 'incomplete'>
   register: (input: RegisterInput) => Promise<void>
   completeProfile: (input: CompleteProfileInput) => Promise<void>
   logout: () => Promise<void>
@@ -216,7 +216,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [hydrate])
 
   const login = useCallback(
-    async (email: string, password: string) => {
+    async (
+      email: string,
+      password: string,
+    ): Promise<'authenticated' | 'incomplete'> => {
       const { hasSession } = await signInWithEmail(email, password)
       if (!hasSession) {
         throw new AuthFlowError(
@@ -235,6 +238,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       const me = await getMe()
       applyMe(me, fallbackUser)
+      return me.profile ? 'authenticated' : 'incomplete'
     },
     [applyMe],
   )

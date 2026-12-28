@@ -39,6 +39,15 @@ export function setLandingScrollLocked(locked: boolean): void {
   else lenis.start()
 }
 
+/** Lompat instan ke (0,0), termasuk saat Lenis sedang di-stop. */
+export function resetLandingScroll(): void {
+  if (lenis) {
+    lenis.scrollTo(0, { immediate: true, force: true })
+    return
+  }
+  window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+}
+
 export function scrollToPageTop(smooth = true): void {
   if (lenis) {
     lenis.scrollTo(0, { duration: smooth ? 1.05 : 0 })
