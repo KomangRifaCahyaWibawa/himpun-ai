@@ -269,6 +269,6 @@ Data seed juga mencakup 8 produk kemasan, 3 supplier simulasi, 10 kebutuhan, `GO
 
 ## License & Acknowledgments
 
-Repositori ini **belum menyertakan file `LICENSE`**, sehingga lisensi penggunaan dan distribusi kode belum ditetapkan. Sebelum publikasi atau distribusi ulang, tambahkan file lisensi yang dipilih (misalnya lisensi MIT) sesuai keputusan pemilik repositori.
+Proyek ini dilisensikan di bawah lisensi [MIT License](./LICENSE).
 
 Terima kasih kepada proyek dan platform open-source yang digunakan: React, Vite, Tailwind CSS, React Router, Lucide, GSAP, Lenis, Express, Zod, Supabase (PostgreSQL, Auth, RLS), Google Gemini (`@google/genai`), dan PGlite. Seluruh data produk, supplier, harga, dan akun demo dalam `supabase/seed.sql` bersifat simulasi/fiktif; gambar produk memakai ilustrasi SVG lokal di `client/public/products/`.
