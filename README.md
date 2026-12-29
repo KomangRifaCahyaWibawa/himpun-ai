@@ -70,7 +70,7 @@ Salin `server/.env.example` menjadi `server/.env` dan `client/.env.example` menj
 ### 1. Clone repositori
 
 ```bash
-git clone https://github.com/KomangRifaCahyaWibawa/belanjabarang-ai.git
+git clone https://github.com/KomangRifaCahyaWibawa/himpun-ai.git
 cd belanjabarang-ai
 ```
 
