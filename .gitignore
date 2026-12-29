@@ -10,3 +10,4 @@ dist/
 .DS_Store
 *.md
 !/README.md
+!/docs/database-schema.md

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 
 export type HeroIntroStage = 'running' | 'revealed' | 'done'
 
@@ -25,10 +25,14 @@ function markIntroPlayed(): void {
   }
 }
 
-export function useHeroIntro(reduced: boolean): HeroIntroStage {
+export function useHeroIntro(reduced: boolean): {
+  stage: HeroIntroStage
+  skip: () => void
+} {
   const [stage, setStage] = useState<HeroIntroStage>(() =>
     reduced || hasIntroPlayed() ? 'done' : 'running',
   )
+  const skip = useCallback(() => setStage('done'), [])
 
   useEffect(() => {
     if (reduced) return
@@ -65,5 +69,5 @@ export function useHeroIntro(reduced: boolean): HeroIntroStage {
     }
   }, [locked])
 
-  return effectiveStage
+  return { stage: effectiveStage, skip }
 }

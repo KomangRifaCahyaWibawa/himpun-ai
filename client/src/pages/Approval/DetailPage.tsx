@@ -102,7 +102,7 @@ export default function ApprovalDetailPage() {
       const now = Date.now()
       if (now - lastAutoRefreshRef.current < AUTO_REFRESH_MIN_INTERVAL_MS) return
       lastAutoRefreshRef.current = now
-      void reload()
+      void reload({ silent: true })
     }
 
     window.addEventListener('focus', refreshOnReturn)

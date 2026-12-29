@@ -69,7 +69,7 @@ const lightButtonOnDarkClassName =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-brand-dark transition-colors hover:bg-brand-light'
 
 const skipLinkClassName =
-  'sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-brand focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-white'
+  'sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[110] focus:rounded-lg focus:bg-brand focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-white'
 
 const trustPoints = [
   'Harga dari data supplier',
@@ -105,7 +105,8 @@ function Eyebrow({
 export default function LandingPage() {
   const { profile, currentBusiness } = useApp()
   const reduced = useReducedMotion()
-  const introStage = useHeroIntro(reduced)
+  const { stage: introStage, skip: skipIntro } = useHeroIntro(reduced)
+  const introPlaying = !reduced && introStage === 'running'
   const heroSectionRef = useRef<HTMLElement>(null)
   const headerRef = useRef<HTMLElement>(null)
   const navProgressRef = useRef<HTMLSpanElement>(null)
@@ -232,14 +233,33 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-dvh bg-canvas" data-hero-stage={introStage}>
-      {introStage === 'running' && !reduced ? <HeroPixelCurtain /> : null}
-      <a href="#konten-utama" className={skipLinkClassName}>
-        Lewati ke konten utama
-      </a>
+      {introPlaying ? <HeroPixelCurtain /> : null}
+      {introPlaying ? (
+        <button
+          type="button"
+          onClick={() => {
+            skipIntro()
+            requestAnimationFrame(() => {
+              document
+                .getElementById('konten-utama')
+                ?.focus({ preventScroll: true })
+            })
+          }}
+          className="fixed right-4 bottom-4 z-[110] inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-surface/95 px-4 py-2 text-sm font-semibold text-ink shadow-lg transition-colors hover:bg-cloud focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        >
+          Lewati intro
+        </button>
+      ) : null}
+      {!introPlaying ? (
+        <a href="#konten-utama" className={skipLinkClassName}>
+          Lewati ke konten utama
+        </a>
+      ) : null}
 
       {/* Floating Pill Navbar */}
       <header
         ref={headerRef}
+        inert={introPlaying}
         data-scrolled={navState.scrolled ? 'true' : 'false'}
         data-dark={navState.dark ? 'true' : 'false'}
         style={{ '--hero-reveal-delay': '560ms' } as CSSProperties}
@@ -366,7 +386,12 @@ export default function LandingPage() {
         isLoggedIn={Boolean(profile)}
       />
 
-      <main id="konten-utama" tabIndex={-1} className="focus:outline-none">
+      <main
+        id="konten-utama"
+        tabIndex={-1}
+        inert={introPlaying}
+        className="focus:outline-none"
+      >
         {/* Hero */}
         <section
           ref={heroSectionRef}
@@ -764,7 +789,10 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="landing-footer relative overflow-hidden bg-surface">
+      <footer
+        inert={introPlaying}
+        className="landing-footer relative overflow-hidden bg-surface"
+      >
         <FooterSilhouette reduced={reduced} />
         <div className="relative z-10 mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-10 md:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,0.8fr)]">

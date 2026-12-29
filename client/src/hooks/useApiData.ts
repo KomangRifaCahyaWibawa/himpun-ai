@@ -11,7 +11,7 @@ export interface UseApiDataResult<T> {
   data: T
   loading: boolean
   error: Error | null
-  reload: () => Promise<void>
+  reload: (options?: { silent?: boolean }) => Promise<void>
   setData: Dispatch<SetStateAction<T>>
 }
 
@@ -24,16 +24,20 @@ export function useApiData<T>(
   const [error, setError] = useState<Error | null>(null)
   const requestIdRef = useRef(0)
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = options?.silent === true
     const requestId = ++requestIdRef.current
-    setLoading(true)
-    setError(null)
+    if (!silent) {
+      setLoading(true)
+      setError(null)
+    }
     try {
       const result = await loader()
       if (requestId !== requestIdRef.current) return
       setData(result)
+      if (silent) setError(null)
     } catch (caught) {
-      if (requestId !== requestIdRef.current) return
+      if (requestId !== requestIdRef.current || silent) return
       setError(
         caught instanceof Error
           ? caught
